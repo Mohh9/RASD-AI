@@ -8,7 +8,7 @@ from statistics import median
 import cv2
 
 from datasets.prepare import DEFAULT_LABELS, load_records
-from inference.core import BASELINE, ROOT, Confirmation, Detector, iou
+from inference.core import BASELINE, Confirmation, Detector, iou
 from inference.media import read_image
 
 TARGETS = {"normal": None, "smoke": "smoke", "fire": "fire",
@@ -84,7 +84,7 @@ def main():
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--conf", type=float, default=0.30)
     parser.add_argument("--detail", action="store_true")
-    parser.add_argument("--clips", action="store_true")
+    parser.add_argument("--clips-dir", type=Path, help="Optional external folder of evaluation MP4 clips")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     detector = Detector(args.weights, args.device, imgsz=args.imgsz)
@@ -94,9 +94,11 @@ def main():
     result = {"weights": args.weights.name, "execution": detector.engine, "confidence": args.conf,
               "detail": args.detail,
               "images": benchmark_images(detector, records, args.conf, args.detail)}
-    if args.clips:
-        sources = sorted(p for p in (ROOT / "demo/videos").glob("*.mp4")
+    if args.clips_dir:
+        sources = sorted(p for p in args.clips_dir.glob("*.mp4")
                          if stage(p) in TARGETS and "-" in p.stem)
+        if not sources:
+            parser.error("No evaluation clips matched the stage suffixes")
         result["clips"] = benchmark_clips(detector, sources, args.conf, args.detail)
     args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result["images"], indent=2))

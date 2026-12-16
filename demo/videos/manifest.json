@@ -1,6 +1,0 @@
-[
-  {"id":"normal","label":"Normal factory","file":"normal.mp4","footage":"synthetic"},
-  {"id":"smoke","label":"Early smoke","file":"smoke.mp4","footage":"synthetic"},
-  {"id":"fire","label":"Visible fire","file":"fire.mp4","footage":"synthetic"},
-  {"id":"field","label":"Wildfire field clip","file":"field_wildfire.mp4","footage":"real"}
-]

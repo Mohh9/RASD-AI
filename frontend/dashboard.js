@@ -1,354 +1,376 @@
-import { applyLanguage, dateTime, isArabic, number, percent, t } from "./i18n.mjs";
+import { api, byId, clock, confidence, decimal, errors, esc, hydrateIcons, icon, integer,
+  labels, stateBadge, toast, withSubmit } from "./ui.mjs";
+import { AlarmSound, renderIncidentDetails, renderIncidentRows } from "./alarms.mjs";
 
-const byId = id => document.getElementById(id);
-const siteButtons = new Map();
-let activeCamera = null;
-let currentJob = null;
-let pollTimer = null;
-let displayedEvents = -1;
-let busy = false;
-let catalog = [];
-let demoCatalog = [];
-let latestJob = null;
-let localEngine = null;
+const active = new Set(["starting", "running", "reconnecting", "stopping"]);
+const pages = {monitor:"المراقبة", cameras:"الكاميرات", incidents:"سجل الإنذارات", settings:"إعدادات الكشف"};
+const sound = new AlarmSound();
+let data = {cameras:[], sessions:{}, incident_counts:{}, detector:{}};
+let incidents = [];
+let selected = null;
+let currentPage = "monitor";
+let openIncident = null;
+let pendingRemoval = null;
+let policyLoaded = false;
+let lastFeed = "";
+let refreshInFlight = false;
+let disposed = false;
+const signatures = new Map();
 
-async function api(path, options) {
-  const response = await fetch(path, options);
-  const payload = await response.json();
-  if (!response.ok) {
-    throw Error(typeof payload.detail === "string" ? payload.detail : t("invalid_request"));
-  }
-  return payload;
-}
-
-function option(value, label) {
-  return new Option(label, value);
-}
-
-function setBusy(value) {
-  busy = value;
-  for (const button of siteButtons.values()) button.disabled = value;
-  byId("start").disabled = value || !activeCamera?.camera.clips.length;
-  byId("recording").disabled = value || !activeCamera?.camera.clips.length;
-  byId("open-source").disabled = value;
-  byId("stop").disabled = !value || !currentJob;
-}
-
-function renderCamera(site, camera, selectedClip) {
-  byId("source-name").textContent = t(camera.name);
-  byId("breadcrumb").textContent = t(site.city) + " / " + t(site.name);
-  byId("feed-label").textContent = camera.code + " / " + t(camera.view);
-  byId("provenance").textContent = t("synthetic_footage");
-  setState("ready");
-  byId("recording").replaceChildren(...camera.clips.map(clip => option(clip.id, t(clip.label))));
-  if (camera.clips.some(clip => clip.id === selectedClip)) byId("recording").value = selectedClip;
-  if (!camera.clips.length) byId("recording").add(option("", t("no_recordings")));
-}
-
-function selectCamera(site, camera) {
-  if (busy) return;
-  if (pollTimer) clearTimeout(pollTimer);
-  currentJob = null;
-  latestJob = null;
-  activeCamera = {site, camera};
-  for (const [id, button] of siteButtons) button.setAttribute("aria-pressed", String(id === camera.id));
-  renderCamera(site, camera);
-  const preview = byId("preview");
-  const stream = byId("stream");
-  stream.hidden = true;
-  stream.removeAttribute("src");
-  preview.hidden = !camera.preview;
-  if (camera.preview) preview.src = camera.preview;
-  else preview.removeAttribute("src");
-  byId("empty-screen").hidden = Boolean(camera.preview);
-  byId("empty-screen").textContent = t("no_preview");
-  byId("error").textContent = "";
-  setReadings();
-  displayedEvents = -1;
-  renderIncidents([]);
-  setBusy(false);
-}
-
-function buildDirectory(sites) {
-  byId("sites").replaceChildren();
-  siteButtons.clear();
-  byId("site-count").textContent = isArabic() ? number(sites.length) : sites.length + (sites.length === 1 ? " site" : " sites");
-  for (const site of sites) {
-    const group = document.createElement("section");
-    group.className = "site-group";
-    const city = document.createElement("h3");
-    city.textContent = t(site.city);
-    const name = document.createElement("p");
-    name.className = "site-company";
-    name.textContent = t(site.name);
-    group.append(city, name);
-    for (const camera of site.cameras) {
-      const button = document.createElement("button");
-      button.className = "camera-button";
-      button.type = "button";
-      button.setAttribute("aria-pressed", String(activeCamera?.camera.id === camera.id));
-      if (camera.preview) {
-        const thumbnail = document.createElement("img");
-        thumbnail.className = "camera-thumb";
-        thumbnail.src = camera.preview;
-        thumbnail.alt = "";
-        button.append(thumbnail);
-      }
-      const description = document.createElement("span");
-      description.className = "camera-description";
-      const title = document.createElement("strong");
-      title.textContent = t(camera.name);
-      const meta = document.createElement("span");
-      meta.className = "camera-meta";
-      const code = document.createElement("bdi");
-      code.className = "camera-code";
-      code.textContent = camera.code;
-      meta.append(code, document.createTextNode(" · " + t(camera.view)));
-      description.append(title, meta);
-      button.append(description);
-      button.addEventListener("click", () => selectCamera(site, camera));
-      siteButtons.set(camera.id, button);
-      group.append(button);
+function update(id, markup) {
+  if (signatures.get(id) !== markup) {
+    const target = byId(id);
+    const focused = target.contains(document.activeElement) ? document.activeElement?.dataset : null;
+    target.innerHTML = markup;
+    if (focused) {
+      const match = [...target.querySelectorAll("button")].find(button =>
+        Object.keys(focused).length && Object.entries(focused).every(([key, value]) => button.dataset[key] === value));
+      match?.focus({preventScroll:true});
     }
-    byId("sites").append(group);
+    signatures.set(id, markup);
   }
 }
 
-function setState(value) {
-  byId("camera-status").className = "state " + value;
-  byId("camera-state").textContent = t(value);
+function showPage(id) {
+  if (!Object.hasOwn(pages, id)) return;
+  currentPage = id;
+  for (const name of Object.keys(pages)) byId("view-" + name).hidden = name !== id;
+  for (const button of document.querySelectorAll(".nav-item")) {
+    button.classList.toggle("current", button.dataset.view === id);
+    if (button.dataset.view === id) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  byId("page-crumb").textContent = pages[id];
+  renderFeed();
+  window.scrollTo({top:0});
 }
 
-function setReadings(latency = null, fps = null, boxes = null) {
-  byId("latency").textContent = latency === null ? "—" : number(latency, 2) + (isArabic() ? " مللي ثانية" : " ms");
-  byId("fps").textContent = fps === null ? "—" : number(fps, 1) + (isArabic() ? " إطار/ث" : " FPS");
-  byId("boxes").textContent = boxes === null ? "—" : number(boxes);
+function camera(id) {
+  return data.cameras.find(item => item.id === id);
 }
 
-function renderIncidents(events) {
-  if (events.length === displayedEvents) return;
-  displayedEvents = events.length;
-  byId("incident-count").textContent = isArabic()
-    ? (events.length === 1 ? "حادث واحد" : events.length === 2 ? "حادثان" : number(events.length) + " حوادث")
-    : events.length + (events.length === 1 ? " incident" : " incidents");
-  const holder = byId("incidents");
-  holder.replaceChildren();
-  if (!events.length) {
-    const empty = document.createElement("p");
-    empty.className = "empty-timeline";
-    empty.textContent = t("no_incidents");
-    holder.append(empty);
+function stateFor(id) {
+  return data.sessions[id]?.status ?? "idle";
+}
+
+function renderHeader() {
+  const detector = data.detector;
+  byId("engine-dot").className = "status-dot " + (detector.state ?? "");
+  byId("engine-label").textContent = ({
+    standby:"الكاشف المحلي بانتظار مصدر", ready:"الكاشف المحلي جاهز", missing:"نموذج الكشف غير متاح",
+  })[detector.state] ?? "جارٍ التحقق من النظام";
+  byId("engine-name").textContent = detector.model ?? "RASD";
+  const count = data.incident_counts.open ?? 0;
+  byId("metric-cameras").textContent = integer(data.cameras.length);
+  byId("metric-live").textContent = integer(Object.values(data.sessions).filter(item => item.status === "running" && item.camera_id).length);
+  byId("metric-alerts").textContent = integer(count);
+  byId("nav-count").textContent = integer(count);
+  byId("nav-count").hidden = count === 0;
+  const open = incidents.filter(item => item.state === "open");
+  const newest = open.find(item => item.label === "fire") ?? open[0];
+  const banner = byId("global-alert");
+  banner.hidden = !count;
+  banner.classList.toggle("fire", newest?.label === "fire");
+  byId("global-message").textContent = newest
+    ? labels[newest.label] + " · " + newest.source + " · إنذارات بانتظار المراجعة: " + integer(count)
+    : "إنذارات بانتظار المراجعة: " + integer(count);
+}
+
+function renderCameras() {
+  const video = data.sessions.video;
+  const sources = [...data.cameras];
+  if (video) sources.unshift({id:"video",name:video.name,site:"تحليل فيديو",kind:"video"});
+  update("source-list", sources.map(item =>
+    '<button type="button" class="source-button" data-source="' + esc(item.id) + '" aria-pressed="' +
+    (selected === item.id) + '"><span>' + icon(item.kind === "video" ? "monitor" : "camera") +
+    '</span><span class="source-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(item.site) +
+    '</small></span>' + stateBadge(stateFor(item.id)) + '</button>'
+  ).join("") || '<p class="panel-empty">لم تضف أي كاميرا بعد.</p>');
+
+  update("camera-list", data.cameras.map(item => {
+    const running = active.has(stateFor(item.id));
+    const id = esc(item.id);
+    return '<div class="camera-row"><div class="camera-label"><span class="metric-symbol">' + icon("camera") +
+      '</span><span><strong>' + esc(item.name) + '</strong><small>' + esc(item.site) + '</small></span></div>' +
+      '<span class="camera-kind">' + labels[item.kind] + '</span><div class="camera-status">' + stateBadge(stateFor(item.id)) + '</div>' +
+      '<div class="actions"><button type="button" class="button primary" data-' + (running ? "stop" : "start") +
+      '="' + id + '"' + (stateFor(item.id) === "stopping" ? " disabled" : "") + '>' +
+      (running ? "إيقاف" : "تشغيل") + '</button><button type="button" class="button secondary" data-source="' + id +
+      '">عرض</button>' + (!running ? '<button type="button" class="button secondary" data-edit="' + id +
+      '">تعديل</button><button type="button" class="quiet" data-delete="' + id + '">إزالة</button>' : "") + '</div></div>';
+  }).join("") || '<p class="panel-empty">ستظهر هنا الكاميرات التي تضيفها.</p>');
+}
+
+function renderFeed() {
+  const video = selected === "video";
+  const item = video ? data.sessions.video : camera(selected);
+  const run = data.sessions[selected];
+  const state = run?.status ?? "idle";
+  const label = run?.error ? (errors[run.error] ?? errors.processing_error) : null;
+  const hasFrame = run?.frame_index >= 0 && !["reconnecting","error"].includes(state);
+  const player = byId("stream");
+  const show = currentPage === "monitor" && hasFrame;
+  const mode = state === "running" || state === "stopping" ? "stream" : "frame";
+  const feed = show ? "/api/sessions/" + run.id + "/" + mode : "";
+  if (feed !== lastFeed) {
+    lastFeed = feed;
+    if (feed) player.src = feed;
+    else player.removeAttribute("src");
+  }
+  player.hidden = !show;
+  byId("empty-screen").hidden = show;
+  byId("feed-title").textContent = item?.name ?? "شاشة المراقبة";
+  byId("feed-subtitle").textContent = item ? (item.site || "فيديو مرفوع") : "اختر مصدراً للعرض";
+  byId("empty-title").textContent = !item ? "لا يوجد مصدر محدد" : labels[state];
+  byId("empty-note").textContent = label ?? (!item ? "أضف كاميرا أو ارفع فيديو لبدء الكشف."
+    : state === "idle" ? "شغّل الكاميرا لعرض البث وبدء الرصد." : "تظهر الإطارات عند توفر المصدر.");
+  byId("feed-state").textContent = item ? labels[state] : "بانتظار مصدر";
+  byId("feed-state").className = "state " + state;
+  byId("feed-latency").textContent = run?.latency_ms == null ? "—" : decimal(run.latency_ms) + " مللي ثانية";
+  byId("feed-fps").textContent = run?.fps == null ? "—" : decimal(run.fps);
+  const control = byId("feed-control");
+  const running = active.has(state);
+  control.hidden = !item || (video && !running);
+  control.textContent = running ? "إيقاف" : "تشغيل البث";
+  control.disabled = state === "stopping";
+  byId("progress").hidden = !(video && run?.duration_seconds > 0);
+  if (video && run?.duration_seconds > 0) {
+    byId("video-progress").max = run.duration_seconds;
+    byId("video-progress").value = state === "completed" ? run.duration_seconds : (run.position_seconds ?? 0);
+    byId("video-position").textContent = decimal(byId("video-progress").value) + " / " + decimal(run.duration_seconds) + " ث";
+  }
+  const hits = state === "running" ? (run?.detections ?? []).slice(0, 10) : [];
+  byId("detections").hidden = !hits.length;
+  update("detections", hits.map(hit => '<span class="severity ' + esc(hit.label) + '">' +
+    (labels[hit.label] ?? "كشف") + ' ' + confidence(hit.confidence) + '</span>').join(""));
+}
+
+function filterIncidents() {
+  const state = byId("state-filter").value;
+  const label = byId("label-filter").value;
+  const filtered = incidents.filter(item => (!state || item.state === state) && (!label || item.label === label));
+  update("incident-list", renderIncidentRows(filtered));
+}
+
+function render() {
+  if (selected && selected !== "video" && !camera(selected)) selected = null;
+  renderHeader();
+  renderCameras();
+  renderFeed();
+  update("recent-list", renderIncidentRows(incidents.slice(0, 4)));
+  filterIncidents();
+}
+
+async function refresh(force=false) {
+  if (disposed) return;
+  if (refreshInFlight) {
+    if (force) setTimeout(() => refresh(true), 120);
     return;
   }
-  for (const event of [...events].reverse()) {
-    const row = document.createElement("div");
-    row.className = "event";
-    const link = document.createElement("a");
-    link.href = event.snapshot;
-    link.target = "_blank";
-    link.rel = "noopener";
-    const img = document.createElement("img");
-    img.src = event.snapshot;
-    img.alt = t("snapshot");
-    link.append(img);
-    const info = document.createElement("div");
-    const title = document.createElement("strong");
-    title.textContent = t(event.label);
-    title.className = event.label;
-    const stamp = document.createElement("time");
-    stamp.dateTime = event.timestamp_utc;
-    const clipTime = event.source_seconds === null ? ""
-      : " · " + number(event.source_seconds, 2) + (isArabic() ? " ثانية من التسجيل" : " s into clip");
-    stamp.textContent = dateTime(event.timestamp_utc) + clipTime;
-    info.append(title, stamp);
-    const confidence = document.createElement("span");
-    confidence.className = "confidence";
-    confidence.textContent = percent(event.confidence);
-    row.append(link, info, confidence);
-    holder.append(row);
-  }
-}
-
-function showEngine(engine) {
-  if (!engine) {
-    byId("engine-status").textContent = t("standby");
-    return;
-  }
-  localEngine = engine;
-  byId("engine-dot").classList.add("ready");
-  byId("engine-status").textContent = t("engine_ready");
-  byId("engine").textContent = engine;
-}
-
-function renderJob(state) {
-  latestJob = state;
-  const running = ["starting", "running"].includes(state.status);
-  setState(state.status);
-  byId("source-name").textContent = t(state.source);
-  byId("breadcrumb").textContent = state.camera ? t(state.camera.city) + " / " + t(state.camera.site) : t("external");
-  byId("feed-label").textContent = state.camera ? state.camera.code + " / " + t(state.camera.clip) : t("live_session");
-  byId("provenance").textContent = t(state.footage + "_footage");
-  const stream = byId("stream");
-  if (state.frame_index >= 0) {
-    stream.hidden = false;
-    byId("preview").hidden = true;
-    byId("empty-screen").hidden = true;
-  } else if (state.error) {
-    byId("preview").hidden = true;
-    byId("empty-screen").hidden = false;
-    byId("empty-screen").textContent = t("no_frame");
-  }
-  showEngine(state.engine);
-  setReadings(state.latency_ms, state.fps, state.frame_index < 0 ? null : state.detections.length);
-  byId("error").textContent = state.error ?? "";
-  renderIncidents(state.events);
-  setBusy(running);
-}
-
-async function poll(job) {
+  refreshInFlight = true;
   try {
-    const state = await api("/api/jobs/" + job);
-    if (currentJob !== job) return;
-    renderJob(state);
-    if (busy) pollTimer = setTimeout(() => poll(job), 400);
-  } catch (error) {
-    if (currentJob !== job) return;
-    byId("error").textContent = error.message;
-    pollTimer = setTimeout(() => poll(job), 1500);
+    const [operations, history] = await Promise.all([api("/api/operations"), api("/api/incidents?limit=200")]);
+    data = operations;
+    incidents = history;
+    sound.observe(history);
+    if (!policyLoaded) {
+      const settings = operations.settings;
+      byId("smoke-confidence").value = Math.round(settings.smoke_confidence * 100);
+      byId("fire-confidence").value = Math.round(settings.fire_confidence * 100);
+      byId("confirm-frames").value = settings.confirm_frames;
+      byId("rearm-seconds").value = settings.rearm_seconds;
+      byId("detail").checked = settings.detail;
+      policyLoaded = true;
+    }
+    render();
+  } catch {
+    byId("engine-label").textContent = errors.unavailable;
+    byId("engine-dot").className = "status-dot missing";
+  } finally { refreshInFlight = false; }
+}
+
+function selectSource(id) {
+  selected = id;
+  showPage("monitor");
+  render();
+}
+
+function updateSourceField(reset) {
+  const webcam = byId("camera-kind").value === "webcam";
+  const field = byId("camera-source");
+  byId("camera-source-label").textContent = webcam ? "رقم الكاميرا" : "عنوان البث";
+  field.placeholder = webcam ? "0" : "rtsp://camera-address/stream";
+  field.inputMode = webcam ? "numeric" : "url";
+  if (reset) field.value = webcam ? "0" : "";
+  byId("camera-hint").textContent = webcam ? "الرقم ٠ هو مدخل الكاميرا الافتراضي." :
+    "أدخل عنوان البث الأساسي. يمكنك إدخال اسم المستخدم وكلمة المرور عند التشغيل.";
+}
+
+function openCamera(item=null) {
+  byId("camera-form").reset();
+  byId("camera-id").value = item?.id ?? "";
+  byId("camera-name").value = item?.name ?? "";
+  byId("camera-site").value = item?.site ?? "";
+  byId("camera-kind").value = item?.kind ?? "rtsp";
+  byId("camera-source").value = item?.source ?? "";
+  byId("camera-dialog-title").textContent = item ? "تعديل الكاميرا" : "إضافة كاميرا";
+  byId("camera-error").textContent = "";
+  updateSourceField(false);
+  byId("camera-dialog").showModal();
+}
+
+async function startCamera(id, credentials={}) {
+  const session = await api("/api/cameras/" + id + "/start", {method:"POST", data:credentials});
+  data.sessions[id] = session;
+  selectSource(id);
+  refresh(true);
+}
+
+function requestStart(id) {
+  const item = camera(id);
+  if (!item) return;
+  if (item.kind === "webcam") { startCamera(id).catch(error => toast(error.message,true)); return; }
+  byId("connect-form").reset();
+  byId("connect-id").value = id;
+  byId("connect-name").textContent = item.name + " · " + item.site;
+  byId("connect-error").textContent = "";
+  byId("connect-dialog").showModal();
+}
+
+async function stopSource(id) {
+  const session = data.sessions[id];
+  if (!session) return;
+  try {
+    const updated = await api("/api/sessions/" + session.id + "/stop", {method:"POST"});
+    data.sessions[id] = updated;
+    render();
+    refresh(true);
+  } catch (error) { toast(error.message, true); }
+}
+
+function showIncident(id) {
+  const item = incidents.find(entry => entry.id === id);
+  if (!item) return;
+  openIncident = item;
+  renderIncidentDetails(item);
+  byId("incident-dialog").showModal();
+}
+
+document.addEventListener("click", event => {
+  const target = event.target.closest("button");
+  if (!target) return;
+  const {view, source, start, stop, edit, close, incident, action} = target.dataset;
+  if (view) showPage(view);
+  else if (source) selectSource(source);
+  else if (start) requestStart(start);
+  else if (stop) stopSource(stop);
+  else if (edit) { const item = camera(edit); if (item) openCamera(item); }
+  else if ("delete" in target.dataset) {
+    pendingRemoval = camera(target.dataset.delete);
+    if (!pendingRemoval) return;
+    byId("delete-name").textContent = "هل تريد إزالة «" + pendingRemoval.name + "» من النظام؟";
+    byId("delete-dialog").showModal();
+  } else if (close) byId(close).close();
+  else if (incident) showIncident(incident);
+  else if (action && openIncident) {
+    target.disabled = true;
+    const item = openIncident;
+    api("/api/incidents/" + item.id + "/" + action, {
+      method:"POST", data:{note:byId("resolve-note")?.value ?? ""},
+    }).then(() => {
+      byId("incident-dialog").close();
+      refresh(true);
+      toast(action === "resolve" ? "أُغلق الحادث." : "تم استلام الإنذار.");
+    }).catch(error => toast(error.message,true)).finally(() => { target.disabled = false; });
+  } else if (target.classList.contains("open-camera")) openCamera();
+  else if (target.classList.contains("open-upload")) {
+    byId("upload-form").reset();
+    byId("upload-error").textContent = "";
+    byId("upload-dialog").showModal();
   }
-}
-
-function begin(state) {
-  if (pollTimer) clearTimeout(pollTimer);
-  currentJob = state.id;
-  displayedEvents = -1;
-  const stream = byId("stream");
-  stream.hidden = true;
-  stream.src = "/api/jobs/" + currentJob + "/stream";
-  renderJob(state);
-  poll(currentJob);
-}
-
-function detectionSettings() {
-  if (!byId("confirm").reportValidity()) throw Error(t("invalid_frames"));
-  return {confidence:Number(byId("confidence").value) / 100,
-    confirm_frames:Number(byId("confirm").value), detail:byId("detail").checked};
-}
-
-function start(kind, source) {
-  return api("/api/jobs", {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({kind, source, ...detectionSettings()})});
-}
-
-function refreshSource(reset = true) {
-  const kind = byId("kind").value;
-  byId("upload-fields").hidden = kind !== "upload";
-  byId("demo-fields").hidden = kind !== "demo";
-  byId("camera-fields").hidden = !["webcam", "rtsp"].includes(kind);
-  byId("camera-label").textContent = t(kind === "rtsp" ? "rtsp_url" : "camera_index");
-  const camera = byId("camera-input");
-  camera.type = kind === "rtsp" ? "password" : "text";
-  if (reset) camera.value = kind === "webcam" ? "0" : "";
-  camera.placeholder = kind === "rtsp" ? "rtsp://camera-address/stream" : "0";
-}
-
-byId("kind").addEventListener("change", refreshSource);
-byId("open-source").addEventListener("click", () => byId("source-dialog").showModal());
-byId("open-settings").addEventListener("click", () => byId("settings-dialog").showModal());
-byId("confidence").addEventListener("input", () => {
-  byId("confidence-value").value = percent(Number(byId("confidence").value) / 100);
 });
 
-byId("start").addEventListener("click", async () => {
-  if (busy) return;
-  setBusy(true);
-  try { begin(await start("location", byId("recording").value)); }
-  catch (error) { byId("error").textContent = error.message; setBusy(false); }
-});
-
-byId("source-form").addEventListener("submit", async event => {
+byId("camera-kind").addEventListener("change", () => updateSourceField(true));
+byId("camera-form").addEventListener("submit", event => {
   event.preventDefault();
-  if (busy) return;
-  const button = byId("source-submit");
-  button.disabled = true;
-  setBusy(true);
-  byId("source-error").textContent = "";
-  try {
-    const kind = byId("kind").value;
-    let state;
-    if (kind === "upload") {
-      const file = byId("file").files[0];
-      if (!file) throw Error(t("choose_file"));
-      const form = new FormData();
-      form.append("file", file);
-      form.append("footage", byId("footage").value);
-      for (const [key, value] of Object.entries(detectionSettings())) form.append(key, value);
-      state = await api("/api/upload", {method:"POST", body:form});
-    } else {
-      state = await start(kind, kind === "demo" ? byId("demo").value : byId("camera-input").value);
-    }
-    for (const camera of siteButtons.values()) camera.setAttribute("aria-pressed", "false");
-    activeCamera = null;
-    byId("recording").replaceChildren(option("", t("choose_camera")));
-    byId("preview").hidden = true;
-    byId("empty-screen").hidden = false;
-    byId("empty-screen").textContent = t("opening");
-    byId("source-dialog").close();
-    begin(state);
-  } catch (error) {
-    byId("source-error").textContent = error.message;
-    setBusy(false);
-  } finally { button.disabled = false; }
+  withSubmit(event.currentTarget, async () => {
+    const id = byId("camera-id").value;
+    const item = await api("/api/cameras" + (id ? "/" + id : ""), {method:id ? "PUT" : "POST", data:{
+      name:byId("camera-name").value.trim(), site:byId("camera-site").value.trim(),
+      kind:byId("camera-kind").value, source:byId("camera-source").value.trim(),
+    }});
+    data.cameras = [...data.cameras.filter(camera => camera.id !== item.id), item];
+    if (!selected) selected = item.id;
+    byId("camera-dialog").close();
+    render();
+    refresh(true);
+    toast("حُفظت الكاميرا.");
+  }, "camera-error");
 });
-
-byId("stop").addEventListener("click", async () => {
-  try { await api("/api/jobs/" + currentJob + "/stop", {method:"POST"}); }
-  catch (error) { byId("error").textContent = error.message; }
+byId("connect-dialog").addEventListener("close", () => byId("connect-form").reset());
+byId("connect-form").addEventListener("submit", event => {
+  event.preventDefault();
+  withSubmit(event.currentTarget, async () => {
+    await startCamera(byId("connect-id").value, {username:byId("username").value, password:byId("password").value});
+    byId("connect-dialog").close();
+  }, "connect-error");
 });
-
-function renderDemos() {
-  const select = byId("demo");
-  const selected = select.value;
-  select.replaceChildren(...demoCatalog.map(item => option(item.id, t(item.label) + " · " + t(item.footage))));
-  if (demoCatalog.some(item => item.id === selected)) select.value = selected;
-}
-
-byId("language").addEventListener("click", () => {
-  applyLanguage(true);
-  buildDirectory(catalog);
-  renderDemos();
-  refreshSource(false);
-  displayedEvents = -1;
-  if (activeCamera) renderCamera(activeCamera.site, activeCamera.camera, byId("recording").value);
-  if (latestJob) renderJob(latestJob);
-  else {
-    byId("empty-screen").textContent = t("no_preview");
-    renderIncidents([]);
-  }
-  if (!activeCamera) byId("recording").replaceChildren(option("", t("choose_camera")));
-  showEngine(localEngine);
-  setBusy(busy);
-  byId("confidence-value").value = percent(Number(byId("confidence").value) / 100);
+byId("upload-form").addEventListener("submit", event => {
+  event.preventDefault();
+  withSubmit(event.currentTarget, async () => {
+    const file = byId("video-file").files[0];
+    if (!file) return;
+    const body = new FormData();
+    body.append("file", file);
+    const session = await api("/api/videos", {method:"POST",data:body});
+    data.sessions.video = session;
+    byId("upload-dialog").close();
+    selectSource("video");
+    refresh(true);
+  }, "upload-error");
 });
-
-applyLanguage();
-setBusy(false);
-renderIncidents([]);
-refreshSource();
-Promise.all([api("/api/sites"), api("/api/demos"), api("/api/health")])
-  .then(([sites, demos, status]) => {
-    catalog = sites;
-    demoCatalog = demos;
-    buildDirectory(sites);
-    renderDemos();
-    if (sites[0]?.cameras.length) selectCamera(sites[0], sites[0].cameras[0]);
-    byId("confidence").value = Math.round(status.defaults.confidence * 100);
-    byId("confidence-value").value = percent(status.defaults.confidence);
-    byId("confirm").value = status.defaults.confirm_frames;
-    byId("detail").checked = status.defaults.detail;
-    showEngine(status.engine);
-  })
-  .catch(error => {
-    byId("engine-status").textContent = t("unavailable");
-    byId("error").textContent = error.message;
+byId("policy-form").addEventListener("submit", event => {
+  event.preventDefault();
+  withSubmit(event.currentTarget, async () => {
+    await api("/api/policy",{method:"PUT",data:{
+      smoke_confidence:Number(byId("smoke-confidence").value)/100,
+      fire_confidence:Number(byId("fire-confidence").value)/100,
+      confirm_frames:Number(byId("confirm-frames").value),
+      rearm_seconds:Number(byId("rearm-seconds").value),detail:byId("detail").checked,
+    }});
+    toast("حُفظت سياسة الإنذار.");
   });
+});
+byId("confirm-delete").addEventListener("click", async event => {
+  const target = event.currentTarget;
+  const item = pendingRemoval;
+  if (!item) return;
+  target.disabled = true;
+  try {
+    await api("/api/cameras/" + item.id,{method:"DELETE"});
+    data.cameras = data.cameras.filter(value => value.id !== item.id);
+    byId("delete-dialog").close();
+    render();
+    refresh(true);
+  } catch (error) { toast(error.message,true); }
+  finally { target.disabled = false; }
+});
+byId("feed-control").addEventListener("click", () => {
+  if (!selected) return;
+  if (active.has(stateFor(selected))) stopSource(selected);
+  else if (selected !== "video") requestStart(selected);
+});
+byId("state-filter").addEventListener("change", filterIncidents);
+byId("label-filter").addEventListener("change", filterIncidents);
+byId("sound").addEventListener("click", () => sound.toggle());
+hydrateIcons();
+byId("clock").textContent = clock();
+const clockTimer = setInterval(() => { byId("clock").textContent = clock(); }, 15000);
+const pollTimer = setInterval(refresh, 950);
+addEventListener("pagehide", event => {
+  if (event.persisted) return;
+  disposed = true;
+  clearInterval(clockTimer);
+  clearInterval(pollTimer);
+});
+refresh();

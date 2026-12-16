@@ -3,89 +3,163 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141917">
-  <title>RASD | Camera Operations</title>
+  <meta name="theme-color" content="#131f25">
+  <title>راصد | مركز العمليات</title>
   <link rel="stylesheet" href="/assets/style.css">
-  <link rel="stylesheet" href="/assets/operations.css">
-  <script src="/assets/dashboard.js" type="module"></script>
+  <script type="module" src="/assets/dashboard.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <a class="wordmark" href="/" aria-label="RASD home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M8 12h8m-4-4v8" stroke="currentColor" stroke-width="1.5"/></svg></span><b>RASD</b></a>
-    <span class="header-label" data-i18n="operations">مراقبة المواقع</span>
-    <div class="health"><span class="dot" id="engine-dot"></span><span id="engine-status">Checking local detector</span></div>
-    <button id="language" class="language" type="button" lang="en">English</button>
-  </header>
-  <main class="shell">
-    <nav class="site-directory" aria-label="Factory camera directory">
-      <div class="directory-header"><h2 data-i18n="sites">المواقع</h2><span id="site-count"></span></div>
-      <div id="sites"></div>
+  <aside class="rail">
+    <a class="brand" href="/" aria-label="راصد، مركز العمليات">
+      <span class="logomark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M4 13V5h8m8 0h8v8m0 6v8h-8m-8 0H4v-8M8 17h4l3-6 3 10 2-4h4"/></svg></span>
+      <span><strong>راصد<span class="brand-dot">.</span></strong><small>مركز العمليات</small></span>
+    </a>
+    <nav class="navigation" aria-label="التنقل الرئيسي">
+      <button type="button" class="nav-item current" data-view="monitor" aria-current="page"><span data-icon="monitor"></span>المراقبة</button>
+      <button type="button" class="nav-item" data-view="cameras"><span data-icon="camera"></span>الكاميرات</button>
+      <button type="button" class="nav-item" data-view="incidents"><span data-icon="bell"></span>سجل الإنذارات <span id="nav-count" class="nav-count" hidden>٠</span></button>
+      <button type="button" class="nav-item" data-view="settings"><span data-icon="settings"></span>إعدادات الكشف</button>
     </nav>
-    <div class="workspace">
-      <div class="workspace-head">
-        <div><p class="breadcrumb" id="breadcrumb">Site recordings</p><h1 id="source-name">Cameras</h1></div>
-        <span class="state" id="camera-status"><span class="dot"></span><span id="camera-state">Idle</span></span>
+    <div class="rail-foot"><span class="status-dot" id="engine-dot"></span><div><strong id="engine-label">جارٍ التحقق من النظام</strong><small id="engine-name" dir="ltr">RASD</small></div></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="breadcrumbs">راصد <span aria-hidden="true">/</span> <strong id="page-crumb">المراقبة</strong></div>
+      <div class="top-actions">
+        <button id="sound" class="quiet" type="button" aria-pressed="false"><span data-icon="sound"></span><span id="sound-text">تفعيل الصوت</span></button>
+        <span class="clock" id="clock" aria-label="الوقت المحلي"></span>
       </div>
-      <section class="monitor" aria-label="Camera monitor">
-        <div class="monitor-header">
-          <span id="feed-label">Recording preview</span>
-          <span id="provenance">Synthetic footage</span>
-        </div>
-        <div class="screen">
-          <div id="empty-screen">Select a camera or open a source.</div>
-          <img id="preview" alt="Still preview of the selected site camera" hidden>
-          <img id="stream" alt="Camera footage with detection boxes" hidden>
-        </div>
-        <div class="readings">
-          <div><span data-i18n="latency">زمن الاستدلال</span><strong id="latency">—</strong></div>
-          <div><span data-i18n="fps">معدل المعالجة</span><strong id="fps">—</strong></div>
-          <div><span data-i18n="boxes">الأجسام في الإطار</span><strong id="boxes">—</strong></div>
-        </div>
-      </section>
-      <section class="toolbar" aria-label="Playback and monitoring controls">
-        <div class="playback">
-          <label id="recording-label" for="recording" data-i18n="recording">التسجيل</label>
-          <select id="recording"></select>
-          <button id="start" type="button" data-i18n="play">تشغيل ومراقبة</button>
-          <button class="outline" id="stop" type="button" disabled data-i18n="stop">إيقاف</button>
-        </div>
-        <button class="outline" id="open-source" type="button" data-i18n="open">فتح مصدر</button>
-        <button class="outline" id="open-settings" type="button" data-i18n="settings">إعدادات الكشف</button>
-      </section>
-      <p id="error" class="error" role="alert"></p>
-      <section class="journal" aria-labelledby="journal-title">
-        <div class="journal-heading"><h2 id="journal-title" data-i18n="incidents">سجل الحوادث</h2><span id="incident-count">٠ حوادث</span></div>
-        <div id="incidents" aria-live="polite"></div>
-      </section>
-      <footer><span data-i18n="experimental">نظام تجريبي لرصد الحريق والدخان</span><span id="engine" dir="ltr"></span></footer>
+    </header>
+    <div id="global-alert" class="global-alert" aria-live="polite" hidden>
+      <span data-icon="bell"></span><div id="global-message"></div><button class="quiet" data-view="incidents" type="button">مراجعة الإنذارات</button>
     </div>
-  </main>
-  <dialog id="source-dialog">
-    <form method="dialog" class="dialog-head"><h2 data-i18n="open">فتح مصدر</h2><button class="outline" data-i18n="close">إغلاق</button></form>
-    <form id="source-form" class="dialog-body">
-      <label for="kind" data-i18n="source">المصدر</label>
-      <select id="kind"><option value="upload" data-i18n="upload">رفع فيديو</option><option value="webcam" data-i18n="webcam">كاميرا الويب</option><option value="rtsp" data-i18n="rtsp">كاميرا RTSP</option><option value="demo" data-i18n="samples">مقاطع الاختبار</option></select>
-      <div id="upload-fields">
-        <label for="file" data-i18n="video">ملف الفيديو</label><input id="file" type="file" accept=".mp4,.avi,.mov,.mkv,.m4v">
-        <label for="footage" data-i18n="footage">نوع اللقطات</label><select id="footage"><option value="unspecified" data-i18n="unspecified">غير محدد</option><option value="real" data-i18n="real">حقيقي</option><option value="synthetic" data-i18n="synthetic">اصطناعي</option></select>
+    <p class="toast" id="toast" role="status" hidden></p>
+
+    <section id="view-monitor" class="page" aria-labelledby="monitor-title">
+      <header class="page-head">
+        <div><h1 id="monitor-title">لوحة المراقبة</h1><p>متابعة الكاميرات وتحليل الفيديو ورصد الحريق والدخان.</p></div>
+        <div class="actions"><button class="button secondary open-upload" type="button"><span data-icon="upload"></span>رفع فيديو</button><button class="button primary open-camera" type="button"><span data-icon="plus"></span>إضافة كاميرا</button></div>
+      </header>
+      <div class="summary" aria-label="مؤشرات العمليات">
+        <div class="metric"><span class="metric-symbol" data-icon="camera"></span><div><span>الكاميرات المسجّلة</span><strong id="metric-cameras">—</strong></div></div>
+        <div class="metric"><span class="metric-symbol" data-icon="activity"></span><div><span>البثوث النشطة</span><strong id="metric-live">—</strong></div></div>
+        <div class="metric warning"><span class="metric-symbol" data-icon="bell"></span><div><span>إنذارات بانتظار المراجعة</span><strong id="metric-alerts">—</strong></div></div>
       </div>
-      <div id="demo-fields" hidden><label for="demo" data-i18n="recording">التسجيل</label><select id="demo"></select></div>
-      <div id="camera-fields" hidden><label id="camera-label" for="camera-input">رقم الكاميرا</label><input id="camera-input" dir="ltr" autocomplete="off" spellcheck="false"></div>
-      <p id="source-error" class="error" role="alert"></p>
-      <button type="submit" id="source-submit" data-i18n="monitor">بدء المراقبة</button>
+      <div class="operations-grid">
+        <section class="panel viewer" aria-labelledby="feed-title">
+          <div class="panel-head"><div><h2 id="feed-title">شاشة المراقبة</h2><p id="feed-subtitle">اختر مصدراً للعرض</p></div><span id="feed-state" class="state">بانتظار مصدر</span></div>
+          <div class="screen">
+            <div class="screen-empty" id="empty-screen">
+              <div class="screen-mark" data-icon="monitor"></div>
+              <h3 id="empty-title">لا يوجد مصدر محدد</h3>
+              <p id="empty-note">أضف كاميرا أو ارفع فيديو لبدء الكشف.</p>
+            </div>
+            <img id="stream" alt="بث المصدر مع مربعات الكشف" hidden>
+          </div>
+          <div class="progress" id="progress" hidden><progress id="video-progress" value="0" max="1"></progress><span id="video-position"></span></div>
+          <div class="panel-foot">
+            <div class="telemetry"><div><span>زمن الاستدلال</span><strong id="feed-latency">—</strong></div><div><span>إطارات / ثانية</span><strong id="feed-fps">—</strong></div></div>
+            <button type="button" id="feed-control" class="button secondary" hidden></button>
+          </div>
+          <div id="detections" class="detections" hidden aria-label="الكائنات المرصودة"></div>
+        </section>
+
+        <section class="panel sources-panel" aria-labelledby="sources-title">
+          <div class="panel-head"><div><h2 id="sources-title">المصادر</h2><p>الكاميرات والفيديو الجاري تحليله</p></div><button type="button" class="icon-button open-camera" aria-label="إضافة كاميرا" data-icon="plus"></button></div>
+          <div id="source-list" class="source-list"><p class="panel-empty">لم تضف أي كاميرا بعد.</p></div>
+        </section>
+      </div>
+      <section class="panel recent" aria-labelledby="recent-title">
+        <div class="panel-head"><div><h2 id="recent-title">آخر الإنذارات</h2><p>تنبيهات مؤكدة من محرك الكشف المحلي</p></div><button type="button" class="button secondary" data-view="incidents">عرض السجل</button></div>
+        <div id="recent-list" class="recent-list"></div>
+      </section>
+    </section>
+
+    <section id="view-cameras" class="page" hidden aria-labelledby="camera-title">
+      <header class="page-head"><div><h1 id="camera-title">الكاميرات</h1><p>نظّم كاميراتك حسب الموقع وشغّل المراقبة لكل مصدر.</p></div><button type="button" class="button primary open-camera"><span data-icon="plus"></span>إضافة كاميرا</button></header>
+      <div class="panel camera-table" id="camera-list"></div>
+    </section>
+
+    <section id="view-incidents" class="page" hidden aria-labelledby="incident-title">
+      <header class="page-head"><div><h1 id="incident-title">سجل الإنذارات</h1><p>راجع لقطات الكشف وسجّل نتيجة التعامل مع كل حادث.</p></div></header>
+      <div class="panel">
+        <div class="panel-head filters">
+          <label for="state-filter">الحالة <select id="state-filter"><option value="">الكل</option><option value="open">بانتظار المراجعة</option><option value="acknowledged">قيد المعالجة</option><option value="resolved">مغلق</option></select></label>
+          <label for="label-filter">نوع الإنذار <select id="label-filter"><option value="">الكل</option><option value="fire">حريق</option><option value="smoke">دخان</option></select></label>
+        </div>
+        <div id="incident-list"></div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="page" hidden aria-labelledby="settings-title">
+      <header class="page-head"><div><h1 id="settings-title">إعدادات الكشف</h1><p>التحكم في حساسية الرصد وتكرار التنبيه لكل جلسة مراقبة.</p></div></header>
+      <form id="policy-form" class="panel settings-panel">
+        <div class="panel-head"><div><h2>سياسة الإنذار</h2><p>تُطبّق الإعدادات المحفوظة عند بدء جلسة جديدة.</p></div><span class="metric-symbol" data-icon="settings"></span></div>
+        <div class="form-grid form-content">
+          <label>عتبة ثقة الدخان (%) <input id="smoke-confidence" type="number" min="5" max="95" required></label>
+          <label>عتبة ثقة الحريق (%) <input id="fire-confidence" type="number" min="5" max="95" required></label>
+          <label>الإطارات المتتالية للتأكيد <input id="confirm-frames" type="number" min="2" max="30" required></label>
+          <label>إعادة التسليح بعد اختفاء الكشف (ثانية) <input id="rearm-seconds" type="number" min="2" max="120" required></label>
+          <label class="check full"><input type="checkbox" id="detail"><span><strong>فحص التفاصيل</strong><small>يحسّن فرصة التقاط الأجسام الصغيرة، وقد يرفع زمن المعالجة والإنذارات الخاطئة.</small></span></label>
+        </div>
+        <div class="form-footer"><button type="submit" class="button primary">حفظ السياسة</button><span>الإنذارات تعين المشغّل على المراجعة الميدانية.</span></div>
+      </form>
+    </section>
+
+    <footer class="footer"><span>راصد · مراقبة مرئية للحريق والدخان</span><span>نسخة تشغيل محلية تجريبية</span></footer>
+  </main>
+
+  <dialog id="camera-dialog">
+    <div class="dialog-head"><h2 id="camera-dialog-title">إضافة كاميرا</h2><button type="button" class="icon-button" data-close="camera-dialog" aria-label="إغلاق" data-icon="close"></button></div>
+    <form id="camera-form">
+      <div class="form-grid form-content">
+        <input type="hidden" id="camera-id">
+        <label>اسم الكاميرا <input id="camera-name" type="text" maxlength="80" required placeholder="مثل: بوابة المستودع"></label>
+        <label>الموقع <input id="camera-site" type="text" maxlength="80" required placeholder="مثل: مستودع الرياض"></label>
+        <label class="full">نوع الاتصال <select id="camera-kind"><option value="rtsp">كاميرا شبكة (RTSP)</option><option value="webcam">كاميرا متصلة بالجهاز</option></select></label>
+        <label class="full" for="camera-source"><span id="camera-source-label">عنوان البث</span><input id="camera-source" type="text" dir="ltr" maxlength="512" required placeholder="rtsp://camera-address/stream"><small id="camera-hint">أدخل عنوان البث الأساسي. يمكنك إدخال اسم المستخدم وكلمة المرور عند التشغيل.</small></label>
+        <p id="camera-error" class="form-error full" role="alert"></p>
+      </div>
+      <div class="form-footer"><button type="submit" class="button primary">حفظ الكاميرا</button><button type="button" class="button secondary" data-close="camera-dialog">إلغاء</button></div>
     </form>
   </dialog>
-  <dialog id="settings-dialog">
-    <form method="dialog" class="dialog-head"><h2 data-i18n="settings">إعدادات الكشف</h2><button class="outline" data-i18n="close">إغلاق</button></form>
-    <div class="dialog-body">
-      <label class="range-label" for="confidence"><span data-i18n="confidence">الحد الأدنى للثقة</span><output id="confidence-value">30%</output></label>
-      <input id="confidence" type="range" min="1" max="99" value="30">
-      <label for="confirm" data-i18n="frames">الإطارات المتتالية المطلوبة</label>
-      <input id="confirm" type="number" min="1" max="30" value="3" required>
-      <label class="check-label"><input id="detail" type="checkbox"><span data-i18n="detail">فحص التفاصيل في الصورة</span></label>
-      <p data-i18n="detail_help">يفحص أجزاء متداخلة من الصورة لاكتشاف الأجسام الصغيرة، وقد يقلّل سرعة المعالجة.</p>
-      <p data-i18n="apply_next">تسري الإعدادات مع جلسة المراقبة التالية.</p>
-    </div>
+
+  <dialog id="connect-dialog">
+    <div class="dialog-head"><h2>تشغيل البث</h2><button type="button" class="icon-button" data-close="connect-dialog" aria-label="إغلاق" data-icon="close"></button></div>
+    <form id="connect-form">
+      <div class="form-grid form-content">
+        <input type="hidden" id="connect-id">
+        <p class="full" id="connect-name"></p>
+        <label>اسم المستخدم <input id="username" autocomplete="off" maxlength="128" dir="ltr"></label>
+        <label>كلمة المرور <input id="password" type="password" autocomplete="off" maxlength="256" dir="ltr"></label>
+        <small class="full">اترك الحقلين فارغين إذا كان البث بلا مصادقة. تُستخدم بيانات الدخول لهذه الجلسة فقط.</small>
+        <p id="connect-error" class="form-error full" role="alert"></p>
+      </div>
+      <div class="form-footer"><button type="submit" class="button primary">بدء المراقبة</button><button type="button" class="button secondary" data-close="connect-dialog">إلغاء</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="upload-dialog">
+    <div class="dialog-head"><h2>تحليل فيديو</h2><button type="button" class="icon-button" data-close="upload-dialog" aria-label="إغلاق" data-icon="close"></button></div>
+    <form id="upload-form">
+      <div class="form-content">
+        <label class="file-input"><span data-icon="upload"></span><strong>اختر ملف الفيديو</strong><input id="video-file" type="file" required accept=".mp4,.mov,.mkv,.avi,.m4v"><small>الحجم الأقصى ٢٥٠ ميبيبايت.</small></label>
+        <p id="upload-error" class="form-error" role="alert"></p>
+      </div>
+      <div class="form-footer"><button type="submit" class="button primary">ابدأ التحليل</button><button type="button" class="button secondary" data-close="upload-dialog">إلغاء</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="incident-dialog">
+    <div class="dialog-head"><h2>تفاصيل الإنذار</h2><button type="button" class="icon-button" data-close="incident-dialog" aria-label="إغلاق" data-icon="close"></button></div>
+    <div id="incident-detail"></div>
+  </dialog>
+
+  <dialog id="delete-dialog">
+    <div class="dialog-head"><h2>إزالة كاميرا</h2><button type="button" class="icon-button" data-close="delete-dialog" aria-label="إغلاق" data-icon="close"></button></div>
+    <div class="form-content"><p id="delete-name"></p><p>تبقى الإنذارات المسجّلة في سجل الحوادث.</p></div>
+    <div class="form-footer"><button type="button" id="confirm-delete" class="button danger">إزالة الكاميرا</button><button type="button" class="button secondary" data-close="delete-dialog">إلغاء</button></div>
   </dialog>
 </body>
 </html>

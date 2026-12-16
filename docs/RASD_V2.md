@@ -10,7 +10,7 @@ Source: [D-Fire authors and citation](https://github.com/gaiasd/DFireDataset). T
 python -m pip install -r requirements-training.txt
 python -m datasets.import_dfire PATH_TO_VERIFIED_PARQUET_SHARDS datasets/prepared/dfire_v2
 python -m training.train --data datasets/prepared/dfire_v2/data.yaml --base models/yolo11n.pt --device cuda --epochs 18 --patience 5 --batch 14 --imgsz 544 --run rasd_v2_dfire --export models/rasd_v2.pt
-python -m training.compare_scenes ../RASD_IVORY_synthetic_dataset --weights models/rasd_v2.pt --clips --imgsz 640 --output outputs/rasd_v2_640_benchmark.json
+python -m training.compare_scenes ../RASD_IVORY_synthetic_dataset --weights models/rasd_v2.pt --clips-dir PATH_TO_EXTERNAL_EVALUATION_CLIPS --imgsz 640 --output outputs/rasd_v2_640_benchmark.json
 ```
 
 | D-Fire subset | Precision | Recall | mAP50 | mAP50–95 |
@@ -30,6 +30,4 @@ All runs used confidence ≥ 0.30 and three-frame spatial confirmation. Counts a
 
 640 pixels is the local dashboard default because it produced no confirmed alarms on the six ordinary recordings. It matched 5 of 6 fire boxes in the original stage images against reviewed labels at IoU ≥ 0.30, and 0 of 15 smoke boxes. Median single-image elapsed prediction time on the host was 9.37 ms. In the real Pexels wildfire clip the 640 model confirmed smoke at 0.30; at 0.22 it confirmed smoke and fire. This aerial example does not validate industrial use.
 
-The added clips were generated through reference-image editing. The developed fires are in the Riyadh loading yard, the Dammam molding hall and the Jeddah packaging hall. The enhanced smoke clips are in the Riyadh loading yard, the Dammam loading docks and the Jeddah packaging hall. The originals remain available for comparison. These small synthetic and public samples are insufficient to establish field reliability, especially for faint smoke.
-
-The Arabic font is Noto Sans Arabic, bundled with the SIL Open Font License in `frontend/fonts/OFL-NotoSansArabic.txt`.
+The clips used in this historical comparison were generated through reference-image editing. They are separate evaluation assets and are absent from the operations console. The tested scenes were drawn from the Riyadh, Dammam, and Jeddah synthetic sites. These small synthetic and public samples are insufficient to establish field reliability, especially for faint smoke.
