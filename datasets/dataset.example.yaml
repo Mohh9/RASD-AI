@@ -1,0 +1,8 @@
+# prepare.py writes a runnable data.yaml with an absolute path.
+path: prepared
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: smoke
+  1: fire

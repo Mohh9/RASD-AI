@@ -1,0 +1,21 @@
+{
+  "review": "Manual visual review from full frames and 1:1 equipment crops. Coordinates are pixel xyxy. Tiny diffuse edges are approximate. Review these pilot labels before production training.",
+  "class_ids": {"smoke":0,"fire":1},
+  "factories": [
+    {
+      "id":"factory_01_metal","split":"train",
+      "exterior":[[],[["smoke",1682,548,1787,661]],[["smoke",1654,543,1729,748],["fire",1647,680,1684,749]],[]],
+      "interior":[[],[["smoke",1498,644,1542,712]],[["smoke",1538,526,1625,623],["fire",1525,611,1595,727]],[]]
+    },
+    {
+      "id":"factory_02_plastics","split":"train",
+      "exterior":[[],[["smoke",210,588,258,658]],[["smoke",116,532,218,668],["fire",194,592,263,672]],[]],
+      "interior":[[],[["smoke",1651,843,1698,909]],[["smoke",1626,674,1719,834],["fire",1593,792,1681,946]],[["smoke",1645,838,1698,915]]]
+    },
+    {
+      "id":"factory_03_packaging","split":"val",
+      "exterior":[[],[["smoke",1689,592,1756,674]],[["smoke",1683,454,1781,655],["fire",1680,625,1738,692]],[["smoke",1701,578,1746,660]]],
+      "interior":[[],[["smoke",562,701,624,842]],[["smoke",528,669,629,785],["fire",591,760,640,843]],[["smoke",594,714,661,841]]]
+    }
+  ]
+}

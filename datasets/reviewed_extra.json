@@ -1,0 +1,148 @@
+[
+  {
+    "path": "raw/field/frame_0000000.png",
+    "scene": "real_wildfire_30937716",
+    "footage": "real",
+    "split": "test",
+    "reviewed": true,
+    "boxes": [
+      [
+        "smoke",
+        628,
+        0,
+        1237,
+        438
+      ],
+      [
+        "fire",
+        605,
+        295,
+        787,
+        440
+      ]
+    ]
+  },
+  {
+    "path": "raw/field/frame_0000030.png",
+    "scene": "real_wildfire_30937716",
+    "footage": "real",
+    "split": "test",
+    "reviewed": true,
+    "boxes": [
+      [
+        "smoke",
+        642,
+        0,
+        1230,
+        443
+      ],
+      [
+        "fire",
+        604,
+        298,
+        792,
+        438
+      ]
+    ]
+  },
+  {
+    "path": "raw/field/frame_0000060.png",
+    "scene": "real_wildfire_30937716",
+    "footage": "real",
+    "split": "test",
+    "reviewed": true,
+    "boxes": [
+      [
+        "smoke",
+        645,
+        0,
+        1172,
+        429
+      ],
+      [
+        "fire",
+        608,
+        294,
+        792,
+        441
+      ]
+    ]
+  },
+  {
+    "path": "raw/field/frame_0000090.png",
+    "scene": "real_wildfire_30937716",
+    "footage": "real",
+    "split": "test",
+    "reviewed": true,
+    "boxes": [
+      [
+        "smoke",
+        648,
+        0,
+        1235,
+        443
+      ],
+      [
+        "fire",
+        601,
+        296,
+        798,
+        444
+      ]
+    ]
+  },
+  {
+    "path": "source_negatives/steam.jpg",
+    "scene": "commons_steam",
+    "split": "train",
+    "footage": "real",
+    "reviewed": true,
+    "boxes": [],
+    "negative_kind": "steam"
+  },
+  {
+    "path": "source_negatives/welding.jpg",
+    "scene": "commons_welding",
+    "split": "train",
+    "footage": "real",
+    "reviewed": true,
+    "boxes": [],
+    "negative_kind": "welding"
+  },
+  {
+    "path": "source_negatives/reflections.jpg",
+    "scene": "commons_reflections",
+    "split": "train",
+    "footage": "real",
+    "reviewed": true,
+    "boxes": [],
+    "negative_kind": "reflections"
+  },
+  {
+    "path": "source_negatives/exhaust.jpg",
+    "scene": "commons_exhaust",
+    "split": "test",
+    "footage": "real",
+    "reviewed": true,
+    "boxes": [],
+    "negative_kind": "exhaust"
+  },
+  {
+    "path": "source_negatives/dust.jpg",
+    "scene": "commons_dust",
+    "split": "test",
+    "footage": "real",
+    "reviewed": true,
+    "boxes": [],
+    "negative_kind": "dust"
+  },
+  {
+    "path": "source_negatives/fog.jpg",
+    "scene": "commons_fog",
+    "split": "test",
+    "footage": "real",
+    "reviewed": true,
+    "boxes": [],
+    "negative_kind": "fog"
+  }
+]

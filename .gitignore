@@ -1,0 +1,14 @@
+.venv/
+.env
+__pycache__/
+.pytest_cache/
+*.pyc
+datasets/raw/
+datasets/prepared/
+datasets/source_negatives/
+outputs/
+models/*.pt
+models/*.onnx
+demo/videos/field_wildfire.mp4
+demo/videos/*.tmp.mp4
+demo/source/
