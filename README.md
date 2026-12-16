@@ -12,6 +12,8 @@ Double-click `Start-RASD.cmd` or run the following from this directory in PowerS
 
 Open [RASD Monitoring](http://127.0.0.1:8765). Select a camera at Riyadh, Dammam, or Jeddah, choose a recording, and select **Play & monitor**. Each site has one exterior and one interior view with four synthetic recordings. **Open source** provides video uploads, webcam, RTSP, and the calibration clips used in the validation report. **Detection settings** controls the score threshold and the number of consecutive frames with overlapping same-class boxes required for an alert.
 
+The dashboard starts in Arabic with right-to-left navigation and has an English switch. The catalog includes three developed-fire clips and three visible-smoke clips in addition to the original 24 recordings. The local dashboard uses `models/rasd_v2.pt` when installed. Other checkouts use the downloadable ONNX model by default. **Inspect small details** increases the v2 input to 960 pixels or enables overlapping image crops for the fixed-input ONNX model. See [RASD v2 training and benchmark](docs/RASD_V2.md).
+
 The startup script looks for this project's `.venv` and then the preinstalled isolated environment at `../../work/rasd-venv`. If neither is present, create an environment with the setup command below. All frontend files are served locally.
 
 ## Install the isolated environment on another computer

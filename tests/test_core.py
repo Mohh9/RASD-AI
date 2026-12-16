@@ -1,4 +1,4 @@
-from inference.core import Confirmation, Detection, iou
+from inference.core import Confirmation, Detection, iou, merge_tiles
 from datasets.prepare import convert_boxes
 
 
@@ -23,3 +23,11 @@ def test_yolo_annotation_and_iou():
     ]
     assert iou((0,0,10,10),(0,0,10,10)) == 1
     assert iou((0,0,10,10),(10,10,20,20)) == 0
+
+
+def test_tile_overlap_keeps_strongest_per_class():
+    strongest = Detection("fire", 0.8, (10, 10, 40, 40))
+    duplicate = Detection("fire", 0.5, (12, 10, 42, 40))
+    smoke = Detection("smoke", 0.7, (12, 10, 42, 40))
+    second_fire = Detection("fire", 0.6, (45, 45, 65, 65))
+    assert merge_tiles([duplicate, second_fire, smoke, strongest]) == [strongest, smoke, second_fire]

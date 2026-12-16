@@ -21,17 +21,22 @@ RUNS = ROOT / "outputs/dashboard"
 DEMOS = ROOT / "demo/videos"
 SITES_FILE = ROOT / "demo/sites.json"
 CLIP_STAGES = {"normal": "Normal conditions", "smoke": "Smoke scene",
-               "fire": "Fire scene", "extinguished": "Post-extinguishing"}
+               "visible-smoke": "Visible smoke", "fire": "Fire scene",
+               "developed": "Developed fire",
+               "extinguished": "Post-extinguishing"}
 FRONTEND = ROOT / "frontend"
 RUNS.mkdir(parents=True, exist_ok=True)
 UPLOAD_LIMIT = 250 * 1024 * 1024
 DEFAULT_CONFIDENCE = float(os.environ.get("RASD_CONFIDENCE", "0.30"))
 DEFAULT_CONFIRM_FRAMES = int(os.environ.get("RASD_CONFIRM_FRAMES", "3"))
+DEFAULT_DETAIL = os.environ.get("RASD_DETAIL", "false").lower() == "true"
+LOCAL_V2 = ROOT / "models/rasd_v2.pt"
 
 
 class Config(BaseModel):
     confidence: float = Field(default=DEFAULT_CONFIDENCE, gt=0, lt=1, validate_default=True)
     confirm_frames: int = Field(default=DEFAULT_CONFIRM_FRAMES, ge=1, le=30, validate_default=True)
+    detail: bool = DEFAULT_DETAIL
 
 
 class Start(Config):
@@ -90,7 +95,8 @@ class Job:
                         raise RuntimeError("Video source disconnected or no frames decoded")
                     break
                 stamp = utc_now()
-                detections, latency = detector.predict(frame, self.config.confidence)
+                detections, latency = detector.predict(frame, self.config.confidence,
+                                                      detail=self.config.detail)
                 fps = (frames + 1) / max(monotonic() - start, 0.001)
                 source_seconds = frames / rate if file_playback else None
                 caption = f"clip +{source_seconds:.2f}s" if file_playback else stamp
@@ -147,8 +153,9 @@ def get_detector():
     global detector_instance
     with detector_lock:
         if detector_instance is None:
-            configured = Path(os.environ.get("RASD_MODEL", str(BASELINE)))
-            detector_instance = Detector(ROOT / configured, os.environ.get("RASD_DEVICE", "auto"))
+            default = LOCAL_V2 if LOCAL_V2.is_file() else BASELINE
+            configured = Path(os.environ.get("RASD_MODEL", str(default)))
+            detector_instance = Detector(ROOT / configured, os.environ.get("RASD_DEVICE", "auto"), imgsz=640)
         return detector_instance
 
 
@@ -188,6 +195,7 @@ def home():
 def health():
     return {"ai": "loaded" if detector_instance else "standby",
             "engine": detector_instance.engine if detector_instance else None,
+            "model": detector_instance.weights.stem if detector_instance else None,
             "sessions": len(jobs), "defaults": Config().model_dump()}
 
 
@@ -252,7 +260,8 @@ def start_job(config: Start):
 @app.post("/api/upload")
 async def upload(file: UploadFile = File(...), footage: str = Form("unspecified"),
                  confidence: float = Form(DEFAULT_CONFIDENCE, gt=0, lt=1),
-                 confirm_frames: int = Form(DEFAULT_CONFIRM_FRAMES, ge=1, le=30)):
+                 confirm_frames: int = Form(DEFAULT_CONFIRM_FRAMES, ge=1, le=30),
+                 detail: bool = Form(DEFAULT_DETAIL)):
     name = Path(file.filename or "upload").name
     suffix = Path(name).suffix.lower()
     if suffix not in VIDEO_EXTENSIONS:
@@ -272,7 +281,8 @@ async def upload(file: UploadFile = File(...), footage: str = Form("unspecified"
                 target.write(chunk)
         if received == 0:
             raise HTTPException(422, "Video is empty")
-        return launch(path, name, footage, Config(confidence=confidence, confirm_frames=confirm_frames))
+        config = Config(confidence=confidence, confirm_frames=confirm_frames, detail=detail)
+        return launch(path, name, footage, config)
     except Exception:
         path.unlink(missing_ok=True)
         raise

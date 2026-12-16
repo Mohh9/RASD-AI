@@ -1,22 +1,24 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f5f1">
+  <meta name="theme-color" content="#141917">
   <title>RASD | Camera Operations</title>
   <link rel="stylesheet" href="/assets/style.css">
-  <script src="/assets/dashboard.js" defer></script>
+  <link rel="stylesheet" href="/assets/operations.css">
+  <script src="/assets/dashboard.js" type="module"></script>
 </head>
 <body>
   <header class="masthead">
     <a class="wordmark" href="/" aria-label="RASD home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5M8 12h8m-4-4v8" stroke="currentColor" stroke-width="1.5"/></svg></span><b>RASD</b></a>
-    <span class="header-label">Camera operations</span>
+    <span class="header-label" data-i18n="operations">مراقبة المواقع</span>
     <div class="health"><span class="dot" id="engine-dot"></span><span id="engine-status">Checking local detector</span></div>
+    <button id="language" class="language" type="button" lang="en">English</button>
   </header>
   <main class="shell">
     <nav class="site-directory" aria-label="Factory camera directory">
-      <div class="directory-header"><h2>Sites</h2><span id="site-count"></span></div>
+      <div class="directory-header"><h2 data-i18n="sites">المواقع</h2><span id="site-count"></span></div>
       <div id="sites"></div>
     </nav>
     <div class="workspace">
@@ -35,52 +37,54 @@
           <img id="stream" alt="Camera footage with detection boxes" hidden>
         </div>
         <div class="readings">
-          <div>Latency <strong id="latency">—</strong></div>
-          <div>Processing rate <strong id="fps">—</strong></div>
-          <div>Boxes in frame <strong id="boxes">—</strong></div>
+          <div><span data-i18n="latency">زمن الاستدلال</span><strong id="latency">—</strong></div>
+          <div><span data-i18n="fps">معدل المعالجة</span><strong id="fps">—</strong></div>
+          <div><span data-i18n="boxes">الأجسام في الإطار</span><strong id="boxes">—</strong></div>
         </div>
       </section>
       <section class="toolbar" aria-label="Playback and monitoring controls">
         <div class="playback">
-          <label id="recording-label" for="recording">Recording</label>
+          <label id="recording-label" for="recording" data-i18n="recording">التسجيل</label>
           <select id="recording"></select>
-          <button id="start" type="button">Play &amp; monitor</button>
-          <button class="outline" id="stop" type="button" disabled>Stop</button>
+          <button id="start" type="button" data-i18n="play">تشغيل ومراقبة</button>
+          <button class="outline" id="stop" type="button" disabled data-i18n="stop">إيقاف</button>
         </div>
-        <button class="outline" id="open-source" type="button">Open source…</button>
-        <button class="outline" id="open-settings" type="button">Detection settings</button>
+        <button class="outline" id="open-source" type="button" data-i18n="open">فتح مصدر</button>
+        <button class="outline" id="open-settings" type="button" data-i18n="settings">إعدادات الكشف</button>
       </section>
       <p id="error" class="error" role="alert"></p>
       <section class="journal" aria-labelledby="journal-title">
-        <div class="journal-heading"><h2 id="journal-title">Incident log</h2><span id="incident-count">0 incidents</span></div>
+        <div class="journal-heading"><h2 id="journal-title" data-i18n="incidents">سجل الحوادث</h2><span id="incident-count">٠ حوادث</span></div>
         <div id="incidents" aria-live="polite"></div>
       </section>
-      <footer><span>Experimental fire and smoke monitoring</span><span id="engine"></span></footer>
+      <footer><span data-i18n="experimental">نظام تجريبي لرصد الحريق والدخان</span><span id="engine" dir="ltr"></span></footer>
     </div>
   </main>
   <dialog id="source-dialog">
-    <form method="dialog" class="dialog-head"><h2>Open source</h2><button class="outline" aria-label="Close source dialog">Close</button></form>
+    <form method="dialog" class="dialog-head"><h2 data-i18n="open">فتح مصدر</h2><button class="outline" data-i18n="close">إغلاق</button></form>
     <form id="source-form" class="dialog-body">
-      <label for="kind">Source</label>
-      <select id="kind"><option value="upload">Upload video</option><option value="webcam">Webcam</option><option value="rtsp">RTSP camera</option><option value="demo">Calibration and field clips</option></select>
+      <label for="kind" data-i18n="source">المصدر</label>
+      <select id="kind"><option value="upload" data-i18n="upload">رفع فيديو</option><option value="webcam" data-i18n="webcam">كاميرا الويب</option><option value="rtsp" data-i18n="rtsp">كاميرا RTSP</option><option value="demo" data-i18n="samples">مقاطع الاختبار</option></select>
       <div id="upload-fields">
-        <label for="file">Video file</label><input id="file" type="file" accept=".mp4,.avi,.mov,.mkv,.m4v">
-        <label for="footage">Footage provenance</label><select id="footage"><option value="unspecified">Unspecified</option><option value="real">Real-world</option><option value="synthetic">Synthetic</option></select>
+        <label for="file" data-i18n="video">ملف الفيديو</label><input id="file" type="file" accept=".mp4,.avi,.mov,.mkv,.m4v">
+        <label for="footage" data-i18n="footage">نوع اللقطات</label><select id="footage"><option value="unspecified" data-i18n="unspecified">غير محدد</option><option value="real" data-i18n="real">حقيقي</option><option value="synthetic" data-i18n="synthetic">اصطناعي</option></select>
       </div>
-      <div id="demo-fields" hidden><label for="demo">Clip</label><select id="demo"></select></div>
-      <div id="camera-fields" hidden><label id="camera-label" for="camera-input">Camera index</label><input id="camera-input" autocomplete="off" spellcheck="false"></div>
+      <div id="demo-fields" hidden><label for="demo" data-i18n="recording">التسجيل</label><select id="demo"></select></div>
+      <div id="camera-fields" hidden><label id="camera-label" for="camera-input">رقم الكاميرا</label><input id="camera-input" dir="ltr" autocomplete="off" spellcheck="false"></div>
       <p id="source-error" class="error" role="alert"></p>
-      <button type="submit" id="source-submit">Start monitoring</button>
+      <button type="submit" id="source-submit" data-i18n="monitor">بدء المراقبة</button>
     </form>
   </dialog>
   <dialog id="settings-dialog">
-    <form method="dialog" class="dialog-head"><h2>Detection settings</h2><button class="outline" aria-label="Close detection settings">Close</button></form>
+    <form method="dialog" class="dialog-head"><h2 data-i18n="settings">إعدادات الكشف</h2><button class="outline" data-i18n="close">إغلاق</button></form>
     <div class="dialog-body">
-      <label class="range-label" for="confidence">Minimum detection confidence <output id="confidence-value">30%</output></label>
+      <label class="range-label" for="confidence"><span data-i18n="confidence">الحد الأدنى للثقة</span><output id="confidence-value">30%</output></label>
       <input id="confidence" type="range" min="1" max="99" value="30">
-      <label for="confirm">Consecutive frames required</label>
-      <input id="confirm" type="number" min="1" max="30" value="3">
-      <p>Settings apply when you start the next monitoring session.</p>
+      <label for="confirm" data-i18n="frames">الإطارات المتتالية المطلوبة</label>
+      <input id="confirm" type="number" min="1" max="30" value="3" required>
+      <label class="check-label"><input id="detail" type="checkbox"><span data-i18n="detail">فحص التفاصيل في الصورة</span></label>
+      <p data-i18n="detail_help">يفحص أجزاء متداخلة من الصورة لاكتشاف الأجسام الصغيرة، وقد يقلّل سرعة المعالجة.</p>
+      <p data-i18n="apply_next">تسري الإعدادات مع جلسة المراقبة التالية.</p>
     </div>
   </dialog>
 </body>
