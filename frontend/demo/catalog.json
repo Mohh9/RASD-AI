@@ -1,0 +1,236 @@
+[
+  {
+    "id": "riyadh-yard",
+    "code": "CAM 01",
+    "city": "الرياض",
+    "facility": "مصانع رواسي المعادن",
+    "camera": "ساحة التحميل",
+    "scenes": [
+      {
+        "id": "riyadh-yard-normal",
+        "label": "الوضع الطبيعي",
+        "image": "riyadh-yard-normal.jpg",
+        "file": "riyadh-yard-normal.mp4"
+      },
+      {
+        "id": "riyadh-yard-smoke",
+        "label": "دخان مبكر",
+        "image": "riyadh-yard-smoke.jpg",
+        "file": "riyadh-yard-smoke.mp4"
+      },
+      {
+        "id": "riyadh-yard-fire",
+        "label": "حريق مبكر",
+        "image": "riyadh-yard-fire.jpg",
+        "file": "riyadh-yard-fire.mp4"
+      },
+      {
+        "id": "riyadh-yard-extinguished",
+        "label": "بعد الإطفاء",
+        "image": "riyadh-yard-extinguished.jpg",
+        "file": "riyadh-yard-extinguished.mp4"
+      },
+      {
+        "id": "riyadh-yard-visible-smoke",
+        "label": "دخان واضح",
+        "image": "riyadh-yard-visible-smoke.jpg",
+        "file": "riyadh-yard-visible-smoke.mp4"
+      },
+      {
+        "id": "riyadh-yard-developed",
+        "label": "حريق متطور",
+        "image": "riyadh-yard-developed.jpg",
+        "file": "riyadh-yard-developed.mp4"
+      }
+    ]
+  },
+  {
+    "id": "riyadh-floor",
+    "code": "CAM 02",
+    "city": "الرياض",
+    "facility": "مصانع رواسي المعادن",
+    "camera": "صالة تشكيل المعادن",
+    "scenes": [
+      {
+        "id": "riyadh-floor-normal",
+        "label": "الوضع الطبيعي",
+        "image": "riyadh-floor-normal.jpg",
+        "file": "riyadh-floor-normal.mp4"
+      },
+      {
+        "id": "riyadh-floor-smoke",
+        "label": "دخان مبكر",
+        "image": "riyadh-floor-smoke.jpg",
+        "file": "riyadh-floor-smoke.mp4"
+      },
+      {
+        "id": "riyadh-floor-fire",
+        "label": "حريق مبكر",
+        "image": "riyadh-floor-fire.jpg",
+        "file": "riyadh-floor-fire.mp4"
+      },
+      {
+        "id": "riyadh-floor-extinguished",
+        "label": "بعد الإطفاء",
+        "image": "riyadh-floor-extinguished.jpg",
+        "file": "riyadh-floor-extinguished.mp4"
+      }
+    ]
+  },
+  {
+    "id": "dammam-yard",
+    "code": "CAM 03",
+    "city": "الدمام",
+    "facility": "لدائن الخليج المتقدمة",
+    "camera": "أرصفة التحميل",
+    "scenes": [
+      {
+        "id": "dammam-yard-normal",
+        "label": "الوضع الطبيعي",
+        "image": "dammam-yard-normal.jpg",
+        "file": "dammam-yard-normal.mp4"
+      },
+      {
+        "id": "dammam-yard-smoke",
+        "label": "دخان مبكر",
+        "image": "dammam-yard-smoke.jpg",
+        "file": "dammam-yard-smoke.mp4"
+      },
+      {
+        "id": "dammam-yard-fire",
+        "label": "حريق مبكر",
+        "image": "dammam-yard-fire.jpg",
+        "file": "dammam-yard-fire.mp4"
+      },
+      {
+        "id": "dammam-yard-extinguished",
+        "label": "بعد الإطفاء",
+        "image": "dammam-yard-extinguished.jpg",
+        "file": "dammam-yard-extinguished.mp4"
+      },
+      {
+        "id": "dammam-yard-visible-smoke",
+        "label": "دخان واضح",
+        "image": "dammam-yard-visible-smoke.jpg",
+        "file": "dammam-yard-visible-smoke.mp4"
+      }
+    ]
+  },
+  {
+    "id": "dammam-floor",
+    "code": "CAM 04",
+    "city": "الدمام",
+    "facility": "لدائن الخليج المتقدمة",
+    "camera": "صالة القولبة",
+    "scenes": [
+      {
+        "id": "dammam-floor-normal",
+        "label": "الوضع الطبيعي",
+        "image": "dammam-floor-normal.jpg",
+        "file": "dammam-floor-normal.mp4"
+      },
+      {
+        "id": "dammam-floor-smoke",
+        "label": "دخان مبكر",
+        "image": "dammam-floor-smoke.jpg",
+        "file": "dammam-floor-smoke.mp4"
+      },
+      {
+        "id": "dammam-floor-fire",
+        "label": "حريق مبكر",
+        "image": "dammam-floor-fire.jpg",
+        "file": "dammam-floor-fire.mp4"
+      },
+      {
+        "id": "dammam-floor-extinguished",
+        "label": "بعد الإطفاء",
+        "image": "dammam-floor-extinguished.jpg",
+        "file": "dammam-floor-extinguished.mp4"
+      },
+      {
+        "id": "dammam-floor-developed",
+        "label": "حريق متطور",
+        "image": "dammam-floor-developed.jpg",
+        "file": "dammam-floor-developed.mp4"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-yard",
+    "code": "CAM 05",
+    "city": "جدة",
+    "facility": "تغليف الساحل",
+    "camera": "ساحة الشحن",
+    "scenes": [
+      {
+        "id": "jeddah-yard-normal",
+        "label": "الوضع الطبيعي",
+        "image": "jeddah-yard-normal.jpg",
+        "file": "jeddah-yard-normal.mp4"
+      },
+      {
+        "id": "jeddah-yard-smoke",
+        "label": "دخان مبكر",
+        "image": "jeddah-yard-smoke.jpg",
+        "file": "jeddah-yard-smoke.mp4"
+      },
+      {
+        "id": "jeddah-yard-fire",
+        "label": "حريق مبكر",
+        "image": "jeddah-yard-fire.jpg",
+        "file": "jeddah-yard-fire.mp4"
+      },
+      {
+        "id": "jeddah-yard-extinguished",
+        "label": "بعد الإطفاء",
+        "image": "jeddah-yard-extinguished.jpg",
+        "file": "jeddah-yard-extinguished.mp4"
+      }
+    ]
+  },
+  {
+    "id": "jeddah-floor",
+    "code": "CAM 06",
+    "city": "جدة",
+    "facility": "تغليف الساحل",
+    "camera": "صالة إنتاج العبوات",
+    "scenes": [
+      {
+        "id": "jeddah-floor-normal",
+        "label": "الوضع الطبيعي",
+        "image": "jeddah-floor-normal.jpg",
+        "file": "jeddah-floor-normal.mp4"
+      },
+      {
+        "id": "jeddah-floor-smoke",
+        "label": "دخان مبكر",
+        "image": "jeddah-floor-smoke.jpg",
+        "file": "jeddah-floor-smoke.mp4"
+      },
+      {
+        "id": "jeddah-floor-fire",
+        "label": "حريق مبكر",
+        "image": "jeddah-floor-fire.jpg",
+        "file": "jeddah-floor-fire.mp4"
+      },
+      {
+        "id": "jeddah-floor-extinguished",
+        "label": "بعد الإطفاء",
+        "image": "jeddah-floor-extinguished.jpg",
+        "file": "jeddah-floor-extinguished.mp4"
+      },
+      {
+        "id": "jeddah-floor-visible-smoke",
+        "label": "دخان واضح",
+        "image": "jeddah-floor-visible-smoke.jpg",
+        "file": "jeddah-floor-visible-smoke.mp4"
+      },
+      {
+        "id": "jeddah-floor-developed",
+        "label": "حريق متطور",
+        "image": "jeddah-floor-developed.jpg",
+        "file": "jeddah-floor-developed.mp4"
+      }
+    ]
+  }
+]

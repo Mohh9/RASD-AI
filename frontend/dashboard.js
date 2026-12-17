@@ -1,15 +1,22 @@
-import { api, byId, clock, confidence, decimal, errors, esc, hydrateIcons, icon, integer,
+import { api, byId, cameraCode, clock, confidence, decimal, errors, esc, hydrateIcons, icon, integer,
   labels, stateBadge, toast, withSubmit } from "./ui.mjs";
-import { AlarmSound, renderIncidentDetails, renderIncidentRows } from "./alarms.mjs";
+import { AlarmSound, FALSE_ALARM_NOTE, renderIncidentDetails, renderIncidentRows } from "./alarms.mjs";
+import { cameraTile, refreshThumbnails } from "./cameras.mjs";
+import { TestLab } from "./lab.mjs";
 
 const active = new Set(["starting", "running", "reconnecting", "stopping"]);
-const pages = {monitor:"المراقبة", cameras:"الكاميرات", incidents:"سجل الإنذارات", settings:"إعدادات الكشف"};
+const pages = {monitor:"المراقبة", cameras:"الكاميرات", incidents:"سجل الإنذارات",
+  settings:"إعدادات الكشف", incident:"تفاصيل التنبيه", lab:"مختبر الاختبار"};
 const sound = new AlarmSound();
+const lab = new TestLab(openVideoSession);
 let data = {cameras:[], sessions:{}, incident_counts:{}, detector:{}};
 let incidents = [];
 let selected = null;
 let currentPage = "monitor";
-let openIncident = null;
+let incidentId = null;
+let historyLoaded = false;
+let incidentSignature = "";
+let theater = null;
 let pendingRemoval = null;
 let policyLoaded = false;
 let lastFeed = "";
@@ -33,16 +40,33 @@ function update(id, markup) {
 
 function showPage(id) {
   if (!Object.hasOwn(pages, id)) return;
+  if (currentPage !== id) closeTheater();
   currentPage = id;
+  document.body.dataset.page = id;
   for (const name of Object.keys(pages)) byId("view-" + name).hidden = name !== id;
+  const navigationPage = id === "incident" ? "incidents" : id;
   for (const button of document.querySelectorAll(".nav-item")) {
-    button.classList.toggle("current", button.dataset.view === id);
-    if (button.dataset.view === id) button.setAttribute("aria-current", "page");
+    button.classList.toggle("current", button.dataset.view === navigationPage);
+    if (button.dataset.view === navigationPage) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
   byId("page-crumb").textContent = pages[id];
   renderFeed();
+  if (id === "incident") renderOpenIncident();
+  if (id === "lab") lab.open();
   window.scrollTo({top:0});
+}
+
+function syncPage() {
+  const route = location.hash.slice(1);
+  const match = /^incident\/([a-f0-9]{32})$/.exec(route);
+  incidentId = match?.[1] ?? null;
+  showPage(incidentId ? "incident" : (route && route !== "incident" && Object.hasOwn(pages, route) ? route : "monitor"));
+}
+
+function navigate(route) {
+  if (location.hash.slice(1) !== route) history.pushState(null, "", "#" + route);
+  syncPage();
 }
 
 function camera(id) {
@@ -64,8 +88,11 @@ function renderHeader() {
   byId("metric-cameras").textContent = integer(data.cameras.length);
   byId("metric-live").textContent = integer(Object.values(data.sessions).filter(item => item.status === "running" && item.camera_id).length);
   byId("metric-alerts").textContent = integer(count);
+  byId("metric-alerts").parentElement.classList.toggle("is-active", count > 0);
   byId("nav-count").textContent = integer(count);
   byId("nav-count").hidden = count === 0;
+  byId("notification-dot").hidden = count === 0;
+  byId("notifications").setAttribute("aria-label", count ? "سجل الإنذارات، " + integer(count) + " بانتظار المراجعة" : "سجل الإنذارات");
   const open = incidents.filter(item => item.state === "open");
   const newest = open.find(item => item.label === "fire") ?? open[0];
   const banner = byId("global-alert");
@@ -84,21 +111,14 @@ function renderCameras() {
     '<button type="button" class="source-button" data-source="' + esc(item.id) + '" aria-pressed="' +
     (selected === item.id) + '"><span>' + icon(item.kind === "video" ? "monitor" : "camera") +
     '</span><span class="source-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(item.site) +
+    (cameraCode(item.id) ? ' · <bdi class="numeric">' + esc(cameraCode(item.id)) + '</bdi>' : "") +
     '</small></span>' + stateBadge(stateFor(item.id)) + '</button>'
   ).join("") || '<p class="panel-empty">لم تضف أي كاميرا بعد.</p>');
 
-  update("camera-list", data.cameras.map(item => {
-    const running = active.has(stateFor(item.id));
-    const id = esc(item.id);
-    return '<div class="camera-row"><div class="camera-label"><span class="metric-symbol">' + icon("camera") +
-      '</span><span><strong>' + esc(item.name) + '</strong><small>' + esc(item.site) + '</small></span></div>' +
-      '<span class="camera-kind">' + labels[item.kind] + '</span><div class="camera-status">' + stateBadge(stateFor(item.id)) + '</div>' +
-      '<div class="actions"><button type="button" class="button primary" data-' + (running ? "stop" : "start") +
-      '="' + id + '"' + (stateFor(item.id) === "stopping" ? " disabled" : "") + '>' +
-      (running ? "إيقاف" : "تشغيل") + '</button><button type="button" class="button secondary" data-source="' + id +
-      '">عرض</button>' + (!running ? '<button type="button" class="button secondary" data-edit="' + id +
-      '">تعديل</button><button type="button" class="quiet" data-delete="' + id + '">إزالة</button>' : "") + '</div></div>';
-  }).join("") || '<p class="panel-empty">ستظهر هنا الكاميرات التي تضيفها.</p>');
+  update("camera-list", sources.map(item => cameraTile(item, data.sessions[item.id], active)).join("") ||
+    '<div class="panel list-empty camera-empty">' + icon("camera") + '<p>لم تضف أي مصدر بعد.</p>' +
+    '<button class="button secondary open-camera" type="button">إضافة كاميرا</button></div>');
+  if (currentPage === "cameras") refreshThumbnails(byId("camera-list"));
 }
 
 function renderFeed() {
@@ -107,7 +127,7 @@ function renderFeed() {
   const run = data.sessions[selected];
   const state = run?.status ?? "idle";
   const label = run?.error ? (errors[run.error] ?? errors.processing_error) : null;
-  const hasFrame = run?.frame_index >= 0 && !["reconnecting","error"].includes(state);
+  const hasFrame = run?.frame_index >= 0 && ["running", "completed", "stopped", "stopping"].includes(state);
   const player = byId("stream");
   const show = currentPage === "monitor" && hasFrame;
   const mode = state === "running" || state === "stopping" ? "stream" : "frame";
@@ -119,6 +139,11 @@ function renderFeed() {
   }
   player.hidden = !show;
   byId("empty-screen").hidden = show;
+  byId("empty-upload").hidden = Boolean(item);
+  byId("feed-fullscreen").hidden = !show;
+  const cameraId = cameraCode(item?.id);
+  byId("feed-camera-id").textContent = cameraId;
+  byId("feed-camera-id").hidden = !show || !cameraId;
   byId("feed-title").textContent = item?.name ?? "شاشة المراقبة";
   byId("feed-subtitle").textContent = item ? (item.site || "فيديو مرفوع") : "اختر مصدراً للعرض";
   byId("empty-title").textContent = !item ? "لا يوجد مصدر محدد" : labels[state];
@@ -140,6 +165,11 @@ function renderFeed() {
     byId("video-position").textContent = decimal(byId("video-progress").value) + " / " + decimal(run.duration_seconds) + " ث";
   }
   const hits = state === "running" ? (run?.detections ?? []).slice(0, 10) : [];
+  const fire = hits.some(hit => hit.label === "fire");
+  const detectorStatus = byId("feed-detection");
+  detectorStatus.textContent = fire ? "حريق مرصود" : hits.length ? "دخان مرصود" :
+    (state === "running" ? "لا رصد حالياً" : "—");
+  detectorStatus.className = fire ? "signal-critical" : hits.length ? "signal-warning" : "";
   byId("detections").hidden = !hits.length;
   update("detections", hits.map(hit => '<span class="severity ' + esc(hit.label) + '">' +
     (labels[hit.label] ?? "كشف") + ' ' + confidence(hit.confidence) + '</span>').join(""));
@@ -149,7 +179,7 @@ function filterIncidents() {
   const state = byId("state-filter").value;
   const label = byId("label-filter").value;
   const filtered = incidents.filter(item => (!state || item.state === state) && (!label || item.label === label));
-  update("incident-list", renderIncidentRows(filtered));
+  update("incident-list", renderIncidentRows(filtered, {table:true}));
 }
 
 function render() {
@@ -159,6 +189,7 @@ function render() {
   renderFeed();
   update("recent-list", renderIncidentRows(incidents.slice(0, 4)));
   filterIncidents();
+  if (currentPage === "incident") renderOpenIncident();
 }
 
 async function refresh(force=false) {
@@ -172,6 +203,7 @@ async function refresh(force=false) {
     const [operations, history] = await Promise.all([api("/api/operations"), api("/api/incidents?limit=200")]);
     data = operations;
     incidents = history;
+    historyLoaded = true;
     sound.observe(history);
     if (!policyLoaded) {
       const settings = operations.settings;
@@ -191,8 +223,14 @@ async function refresh(force=false) {
 
 function selectSource(id) {
   selected = id;
-  showPage("monitor");
+  navigate("monitor");
   render();
+}
+
+function openVideoSession(session) {
+  data.sessions.video = session;
+  selectSource("video");
+  refresh(true);
 }
 
 function updateSourceField(reset) {
@@ -249,18 +287,63 @@ async function stopSource(id) {
 }
 
 function showIncident(id) {
-  const item = incidents.find(entry => entry.id === id);
-  if (!item) return;
-  openIncident = item;
-  renderIncidentDetails(item);
-  byId("incident-dialog").showModal();
+  if (incidents.some(item => item.id === id)) {
+    navigate("incident/" + id);
+    byId("view-incident").querySelector("h1")?.focus({preventScroll:true});
+  }
+}
+
+function renderOpenIncident() {
+  const item = incidents.find(entry => entry.id === incidentId);
+  const signature = JSON.stringify([incidentId, item, historyLoaded]);
+  if (signature === incidentSignature) return;
+  const target = byId("incident-detail");
+  const draft = target.dataset.incidentId === incidentId ? byId("resolve-note")?.value : "";
+  target.dataset.incidentId = incidentId ?? "";
+  target.innerHTML = item ? renderIncidentDetails(item, draft) :
+    '<div class="panel list-empty"><p>' + (historyLoaded ? "تعذّر العثور على هذا الإنذار." : "جارٍ تحميل بيانات التنبيه…") +
+    '</p><button type="button" class="button secondary" data-view="incidents">العودة إلى سجل الإنذارات</button></div>';
+  target.querySelector("h1")?.setAttribute("tabindex", "-1");
+  incidentSignature = signature;
+}
+
+function closeTheater() {
+  if (!theater) return;
+  theater.classList.remove("theater");
+  theater = null;
+  syncFullscreenButtons();
+}
+
+function syncFullscreenButtons() {
+  for (const button of document.querySelectorAll("[data-fullscreen]")) {
+    const expanded = (document.fullscreenElement || theater)?.id === button.dataset.fullscreen;
+    button.innerHTML = icon(expanded ? "collapse" : "expand");
+    button.setAttribute("aria-label", expanded ? "إنهاء ملء الشاشة" : "توسيع إلى ملء الشاشة");
+  }
+}
+
+async function fullscreen(id) {
+  const target = byId(id);
+  if (!target) return;
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+    return;
+  }
+  if (theater) { closeTheater(); return; }
+  try { await target.requestFullscreen(); }
+  catch {
+    theater = target;
+    target.classList.add("theater");
+    syncFullscreenButtons();
+  }
 }
 
 document.addEventListener("click", event => {
   const target = event.target.closest("button");
   if (!target) return;
   const {view, source, start, stop, edit, close, incident, action} = target.dataset;
-  if (view) showPage(view);
+  if (view) navigate(view);
+  else if (target.dataset.fullscreen) fullscreen(target.dataset.fullscreen).catch(error => toast(error.message, true));
   else if (source) selectSource(source);
   else if (start) requestStart(start);
   else if (stop) stopSource(stop);
@@ -272,16 +355,20 @@ document.addEventListener("click", event => {
     byId("delete-dialog").showModal();
   } else if (close) byId(close).close();
   else if (incident) showIncident(incident);
-  else if (action && openIncident) {
-    target.disabled = true;
-    const item = openIncident;
-    api("/api/incidents/" + item.id + "/" + action, {
-      method:"POST", data:{note:byId("resolve-note")?.value ?? ""},
-    }).then(() => {
-      byId("incident-dialog").close();
-      refresh(true);
-      toast(action === "resolve" ? "أُغلق الحادث." : "تم استلام الإنذار.");
-    }).catch(error => toast(error.message,true)).finally(() => { target.disabled = false; });
+  else if (action && incidentId) {
+    const buttons = [...byId("incident-detail").querySelectorAll("[data-action]")];
+    buttons.forEach(button => { button.disabled = true; });
+    const note = byId("resolve-note")?.value.trim() ?? "";
+    const isFalseAlarm = action === "false-alarm";
+    const endpoint = isFalseAlarm ? "resolve" : action;
+    const id = incidentId;
+    api("/api/incidents/" + id + "/" + endpoint, {
+      method:"POST", data:{note:isFalseAlarm ? [FALSE_ALARM_NOTE, note].filter(Boolean).join("\n") : note},
+    }).then(async () => {
+      await refresh(true);
+      toast(isFalseAlarm ? "أُغلق التنبيه كإنذار غير صحيح." :
+        endpoint === "resolve" ? "أُغلق الحادث." : "تم استلام الإنذار.");
+    }).catch(error => toast(error.message,true)).finally(() => { buttons.forEach(button => { button.disabled = false; }); });
   } else if (target.classList.contains("open-camera")) openCamera();
   else if (target.classList.contains("open-upload")) {
     byId("upload-form").reset();
@@ -323,10 +410,8 @@ byId("upload-form").addEventListener("submit", event => {
     const body = new FormData();
     body.append("file", file);
     const session = await api("/api/videos", {method:"POST",data:body});
-    data.sessions.video = session;
     byId("upload-dialog").close();
-    selectSource("video");
-    refresh(true);
+    openVideoSession(session);
   }, "upload-error");
 });
 byId("policy-form").addEventListener("submit", event => {
@@ -363,7 +448,12 @@ byId("feed-control").addEventListener("click", () => {
 byId("state-filter").addEventListener("change", filterIncidents);
 byId("label-filter").addEventListener("change", filterIncidents);
 byId("sound").addEventListener("click", () => sound.toggle());
+addEventListener("popstate", syncPage);
+addEventListener("hashchange", syncPage);
+document.addEventListener("fullscreenchange", syncFullscreenButtons);
+document.addEventListener("keydown", event => { if (event.key === "Escape") closeTheater(); });
 hydrateIcons();
+syncPage();
 byId("clock").textContent = clock();
 const clockTimer = setInterval(() => { byId("clock").textContent = clock(); }, 15000);
 const pollTimer = setInterval(refresh, 950);

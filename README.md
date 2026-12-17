@@ -1,6 +1,6 @@
 # RASD Camera Operations
 
-An Arabic, right-to-left desktop browser console for local fire and smoke monitoring. Sources, thresholds, incident history, and evidence are stored locally. The console starts with an empty camera inventory and accepts operator-supplied video and camera feeds.
+An Arabic, right-to-left desktop browser console for local fire and smoke monitoring. Sources, thresholds, incident history, and evidence are stored locally. The camera inventory accepts operator-supplied video and camera feeds. The optional **مختبر الاختبار** view offers synthetic images and recordings separately from the inventory.
 
 ## Start on Windows
 
@@ -28,6 +28,8 @@ Use `-Backend cpu` and `-Device cpu` on Windows computers without CUDA. Startup 
 - Use **إعدادات الكشف** to configure independent smoke and fire thresholds, consecutive frames for confirmation, and quiet time before the same class can alarm again. Changes apply when starting the next session. Fine-detail mode uses the model's higher resolution or overlapping crops.
 - The alarm banner displays unacknowledged detections and prioritizes fire. Use **تفعيل الصوت** to allow browser audio. Newly confirmed fire and smoke events have distinct tones while the dashboard is open. The service keeps monitoring and logging while it runs, including when the page is closed.
 - The incident log keeps the timestamp, source, class, score, image, and incident status. Use **استلام الإنذار** to acknowledge. Use **إغلاق الحادث** to resolve it, with an optional note. Acknowledgement and closure record the operator workflow and do not change the detector's observation.
+- **إنذار غير صحيح** closes the selected incident using the existing resolution flow and records the operator's classification in the closing note. Detection confidence is displayed as supplied by the model. Risk severity and a separate event-confirmation action are not persisted by the current backend.
+- **مختبر الاختبار** has six synthetic cameras across Riyadh, Dammam and Jeddah. Open a still or send its clip to the same local video inference service used for uploads. Processing starts only when selected. Resulting incidents carry the source prefix **اختبار** in the incident log.
 
 The camera inventory, saved policy, incident rows, and snapshots persist in `outputs/operations/operations.sqlite3`. Set `RASD_DATA_DIR` before startup to use a different local data folder. Active streams and credentials must be started again after a service restart. The local data directory may contain sensitive imagery and network configuration. Keep the application bound to local access.
 
@@ -38,6 +40,7 @@ RASD is an experimental camera monitoring system. Keep certified fire detection 
 ```text
 python -m inference.cli path/to/video.mp4 --output outputs/annotated.mp4 --footage real
 python -m pytest -q
+node --test tests/test_views.mjs
 ```
 
 See [dataset operation](docs/DATASET.md), [training and Colab](docs/TRAINING.md), [earlier validation](docs/VALIDATION.md), and [source attribution](docs/SOURCES.md). Arabic typography uses IBM Plex Sans Arabic under the bundled SIL Open Font License.
