@@ -1,4 +1,4 @@
-import { api, byId, esc, icon, toast } from "./ui.mjs";
+import { api, byId, esc, icon, toast } from "./ui.mjs?v=operations-20261217";
 
 const ASSETS = "/assets/demo/";
 let cameras;

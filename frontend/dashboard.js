@@ -1,8 +1,8 @@
 import { api, byId, cameraCode, clock, confidence, decimal, errors, esc, hydrateIcons, icon, integer,
-  labels, stateBadge, toast, withSubmit } from "./ui.mjs";
-import { AlarmSound, FALSE_ALARM_NOTE, renderIncidentDetails, renderIncidentRows } from "./alarms.mjs";
-import { cameraTile, refreshThumbnails } from "./cameras.mjs";
-import { TestLab } from "./lab.mjs";
+  labels, stateBadge, toast, withSubmit } from "./ui.mjs?v=operations-20261217";
+import { AlarmSound, FALSE_ALARM_NOTE, renderIncidentDetails, renderIncidentRows } from "./alarms.mjs?v=operations-20261217";
+import { cameraTile, refreshThumbnails } from "./cameras.mjs?v=operations-20261217";
+import { TestLab } from "./lab.mjs?v=operations-20261217";
 
 const active = new Set(["starting", "running", "reconnecting", "stopping"]);
 const pages = {monitor:"المراقبة", cameras:"الكاميرات", incidents:"سجل الإنذارات",

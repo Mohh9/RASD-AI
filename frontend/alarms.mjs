@@ -1,4 +1,4 @@
-import { byId, cameraCode, confidence, decimal, esc, errors, fullStamp, icon, labels, severity, timeStamp, toast } from "./ui.mjs";
+import { byId, cameraCode, confidence, decimal, esc, errors, fullStamp, icon, labels, severity, timeStamp, toast } from "./ui.mjs?v=operations-20261217";
 
 export class AlarmSound {
   constructor() {

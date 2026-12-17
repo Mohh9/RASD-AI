@@ -1,4 +1,4 @@
-import { cameraCode, esc, icon, labels, severity, stateBadge } from "./ui.mjs";
+import { cameraCode, esc, icon, labels, severity, stateBadge } from "./ui.mjs?v=operations-20261217";
 
 export function cameraTile(item, session, active) {
   const id = esc(item.id);
