@@ -143,35 +143,36 @@ class Detector:
         meta = self.session.get_modelmeta().custom_metadata_map
         self.names = {int(k): str(v).lower() for k, v in ast.literal_eval(meta["names"]).items()}
 
-    def predict(self, frame, confidence, *, detail=False):
+    def predict(self, frame, confidence, *, detail=False, label=None):
         started = perf_counter()
         fixed_input = hasattr(self, "session")
         detail_size = max(self.size, 960) if detail and not fixed_input else self.size
-        detections = self._predict(frame, confidence, detail_size)
+        detections = self._predict(frame, confidence, detail_size, label)
         if detail and fixed_input:
             height, width = frame.shape[:2]
             tile_w, tile_h = round(width * 0.62), round(height * 0.68)
             for y in (0, height - tile_h):
                 for x in (0, width - tile_w):
-                    for hit in self._predict(frame[y:y+tile_h, x:x+tile_w], confidence, self.size):
+                    for hit in self._predict(frame[y:y+tile_h, x:x+tile_w], confidence, self.size, label):
                         x1, y1, x2, y2 = hit.xyxy
                         detections.append(Detection(hit.label, hit.confidence,
                                                     (x1+x, y1+y, x2+x, y2+y)))
             detections = merge_tiles(detections)
         return detections, (perf_counter() - started) * 1000
 
-    def _predict(self, frame, confidence, size):
+    def _predict(self, frame, confidence, size, label=None):
         if hasattr(self, "session"):
             detections = self._onnx_predict(frame, confidence)
         else:
             result = self.yolo.predict(
                 frame, conf=confidence, imgsz=size, device=self.device, verbose=False,
+                classes=[key for key, name in self.names.items() if name == label] if label else None,
             )[0]
             detections = [
                 Detection(self.names[int(row[-1])], float(row[-2]), tuple(round(x) for x in row[:4]))
                 for row in result.boxes.data.detach().cpu().tolist()
             ]
-        return detections
+        return [hit for hit in detections if hit.label == label] if label else detections
 
     def _onnx_predict(self, frame, confidence):
         height, width = frame.shape[:2]

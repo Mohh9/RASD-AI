@@ -3,7 +3,7 @@
 from collections import defaultdict, deque
 from pathlib import Path
 from threading import Event, Lock, Thread
-from time import monotonic
+from time import monotonic, perf_counter
 from uuid import uuid4
 import os
 
@@ -11,6 +11,7 @@ import cv2
 
 from inference.core import BASELINE, CLASSES, ROOT, Detector, iou
 from inference.media import capture_fps, open_capture, utc_now
+from inference.smoke_review import SmokeReview
 
 ACTIVE = frozenset({"starting", "running", "reconnecting", "stopping"})
 MAX_SESSIONS = 4
@@ -58,25 +59,46 @@ class EpisodeGate:
 
 
 class DetectorService:
-    def __init__(self):
+    def __init__(self, weights=None, *, use_smoke_checkpoint=True):
         v2 = ROOT / "models/rasd_v2.pt"
-        self.weights = ROOT / Path(os.environ.get("RASD_MODEL", str(v2 if v2.is_file() else BASELINE)))
+        self.weights = ROOT / Path(weights or os.environ.get("RASD_MODEL", str(v2 if v2.is_file() else BASELINE)))
         self.device = os.environ.get("RASD_DEVICE", "auto")
         self.model = None
+        focused = ROOT / "models/rasd_smoke_focus.pt"
+        self.smoke_weights = (focused if use_smoke_checkpoint and focused.is_file() and
+                              self.weights.resolve() == v2.resolve() else None)
+        self.smoke_model = None
         self.lock = Lock()
 
     def setup(self):
         with self.lock:
             if self.model is None:
-                self.model = Detector(self.weights, self.device, imgsz=640)
+                model = Detector(self.weights, self.device, imgsz=640)
+                if self.smoke_weights and getattr(model, "device", "").isdecimal():
+                    self.smoke_model = Detector(self.smoke_weights, self.device, imgsz=640)
+                self.model = model
             return self.model.engine
 
-    def predict(self, frame, policy):
+    def predict(self, frame, policy, smoke_review=None, now=None):
+        started = perf_counter()
         threshold = min(policy.smoke_confidence, policy.fire_confidence)
         with self.lock:
             hits, latency = self.model.predict(frame, threshold, detail=policy.detail)
+            if (smoke_review is not None and not policy.detail and
+                    getattr(self.model, "device", "").isdecimal()):
+                detailed, _ = self.model.predict(frame, policy.smoke_confidence, detail=True, label="smoke")
+                hits.extend(detailed)
         limits = {"smoke": policy.smoke_confidence, "fire": policy.fire_confidence}
-        return [hit for hit in hits if hit.confidence >= limits[hit.label]], latency
+        hits = [hit for hit in hits if hit.confidence >= limits[hit.label]]
+        if smoke_review is None:
+            return hits, latency
+        reviewed = smoke_review.review(frame, hits, policy.smoke_confidence, now)
+        if (self.smoke_model is not None and smoke_review.mask is not None and
+                smoke_review.mask.any() and not any(hit.label == "smoke" for hit in reviewed)):
+            with self.lock:
+                candidates, _ = self.smoke_model.predict(frame, policy.smoke_confidence, detail=True, label="smoke")
+            reviewed += smoke_review.filter(frame, candidates, policy.smoke_confidence)
+        return reviewed, (perf_counter() - started)*1000
 
     def state(self):
         if self.model:
@@ -199,6 +221,7 @@ class Session:
         start = monotonic()
         recent = deque(maxlen=24)
         index = 0
+        smoke_review = SmokeReview()
         while not self.stop.is_set():
             ok, frame = capture.read()
             if not ok:
@@ -207,11 +230,12 @@ class Session:
                 return "disconnected" if index else "no_frames"
             stamp = utc_now()
             elapsed = index / rate if file_playback else None
-            hits, latency = self.detector.predict(frame, self.policy)
+            instant = elapsed if file_playback else monotonic()
+            hits, latency = self.detector.predict(frame, self.policy, smoke_review, instant)
             with self.lock:
                 if self.stop.is_set():
                     return "stop"
-            events = gate.update(hits, elapsed if file_playback else monotonic())
+            events = gate.update(hits, instant)
             for hit in events:
                 self.store.insert_incident(self, hit, evidence_frame(frame, [hit], boxes=True), stamp, elapsed)
             jpeg = evidence_frame(frame, hits, boxes=True)
