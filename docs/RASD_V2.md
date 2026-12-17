@@ -1,10 +1,16 @@
-# RASD v2
+# تدريب نموذج رصد RASD v2
 
-## Training
+## كيف درّبناه؟
 
-YOLO11n started from the published COCO initialization. Transfer training used 1,600 annotated D-Fire images for 18 epochs at 544 pixels, seed 42 and batch 14 on the RTX 3060 Ti. The training subset contained 440 smoke-only images, 320 fire-only images, 420 containing both and 420 negative images. Validation and test contained 248 and 318 images respectively. The selection uses source-collection prefixes and contiguous file-number blocks, with decoded-pixel hash deduplication. D-Fire does not identify each original web scene, so related shots across different blocks may remain. No RASD factory images were used to train this checkpoint.
+بدأنا من أوزان YOLO11n الرسمية المدرّبة على COCO، ثم خصّصنا النموذج لكشف الدخان والحريق باستخدام ١٬٦٠٠ صورة موسومة من D-Fire. شملت صور التدريب ٤٤٠ صورة دخان فقط، و٣٢٠ صورة حريق فقط، و٤٢٠ صورة تجمع الفئتين، و٤٢٠ صورة بلا دخان أو حريق. استخدمنا ٢٤٨ صورة للتحقق و٣١٨ صورة للاختبار. أبقينا كل صور مصانع رصد خارج تدريب هذه النسخة.
 
-Source: [D-Fire authors and citation](https://github.com/gaiasd/DFireDataset). The [authors' license](https://github.com/gaiasd/DFireDataset/blob/master/LICENSE) applies CC0 to the compilation. The authors document separate terms for third-party material. The [parquet mirror](https://huggingface.co/datasets/badsaarow/d-fire/tree/27f81e6f7d32fe3b29d366da9573b6150a3d148f/data) was pinned to that revision. Shards used: train 02, 04, 05, 07, 08 and test 01, 02. Local samples and checkpoints are excluded from Git.
+شغّلنا التدريب ١٨ دورة بحجم إدخال ٥٤٤ وبحجم دفعة ١٤ على RTX 3060 Ti، وثبّتنا البذرة العشوائية عند ٤٢. وزّعنا الصور بحسب بادئات مجموعات المصدر ومجموعات أرقام الملفات المتجاورة، وأزلنا الصور المتطابقة بعد فك الترميز. لا توفر D-Fire معرّفًا لكل مشهد أصلي منشور على الويب، لذلك قد توجد لقطات متقاربة في مجموعات مختلفة.
+
+استخدمنا أجزاء التدريب 02 و04 و05 و07 و08، وجزأي الاختبار 01 و02 من النسخة المحددة من ملفات Parquet. ترخيص CC0 لدى المؤلفين ينطبق على تجميع البيانات، وقد تخضع المواد الأصلية لشروط أصحابها. [المجموعة الأصلية](https://github.com/gaiasd/DFireDataset) · [الترخيص](https://github.com/gaiasd/DFireDataset/blob/master/LICENSE) · [نسخة Parquet المستخدمة](https://huggingface.co/datasets/badsaarow/d-fire/tree/27f81e6f7d32fe3b29d366da9573b6150a3d148f/data)
+
+## إعادة التدريب
+
+استبدل المسارات المكتوبة بالأحرف الكبيرة بمسارات ملفاتك. تحتاج إلى أوزان `models/yolo11n.pt` الرسمية وملفات Parquet الموثوقة. الأوزان والبيانات المحلية خارج Git.
 
 ```text
 python -m pip install -r requirements-training.txt
@@ -13,21 +19,25 @@ python -m training.train --data datasets/prepared/dfire_v2/data.yaml --base mode
 python -m training.compare_scenes ../RASD_IVORY_synthetic_dataset --weights models/rasd_v2.pt --clips-dir PATH_TO_EXTERNAL_EVALUATION_CLIPS --imgsz 640 --output outputs/rasd_v2_640_benchmark.json
 ```
 
-| D-Fire subset | Precision | Recall | mAP50 | mAP50–95 |
-|---|---:|---:|---:|---:|
-| Validation | 0.543 | 0.407 | 0.433 | 0.205 |
-| Test | 0.529 | 0.444 | 0.438 | 0.204 |
+## قياسات D-Fire
 
-## Factory clip comparison
+الدقة هنا هي نسبة الكشوف الصحيحة، والاسترجاع هو نسبة الحالات الموسومة التي رصدها النموذج. يقيس mAP جودة الصنف وموقع المربع معًا. كلما تشدّدت شروط تطابق المربع، أصبح الحصول على نتيجة عالية أصعب.
 
-All runs used confidence ≥ 0.30 and three-frame spatial confirmation. Counts are recordings where the expected class generated at least one confirmed alert. The post-extinguishing stage can contain faint residual smoke. Use the per-frame matched-box report to assess localization.
+| مجموعة D-Fire | الدقة | الاسترجاع | mAP50 | mAP50–95 |
+| --- | ---: | ---: | ---: | ---: |
+| التحقق | 0.543 | 0.407 | 0.433 | 0.205 |
+| الاختبار | 0.529 | 0.444 | 0.438 | 0.204 |
 
-| Checkpoint / input | Early fire | Developed fire | Early smoke | Visible smoke | Normal clips with alerts | Post-extinguishing clips with alerts |
-|---|---:|---:|---:|---:|---:|---:|
-| Original ONNX / 320 | 3/6 | 3/3 | 0/6 | 0/3 | 0/6 | 0/6 |
+## مقارنة مقاطع المصانع قبل تحسين الدخان
+
+استخدمنا حد ثقة ٠٫٣٠ وثلاثة إطارات متقاربة لتأكيد التنبيه. الأعداد هي مقاطع سجلت تنبيهًا واحدًا على الأقل للفئة المذكورة. قد يظهر دخان خفيف في بعض مقاطع ما بعد الإطفاء.
+
+| النموذج / حجم الإدخال | حريق مبكر | حريق متطور | دخان مبكر | دخان واضح | مقاطع طبيعية بها تنبيه | مقاطع بعد الإطفاء بها تنبيه |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ONNX / 320 | 3/6 | 3/3 | 0/6 | 0/3 | 0/6 | 0/6 |
 | RASD v2 / 640 | 5/6 | 3/3 | 0/6 | 1/3 | 0/6 | 1/6 |
 | RASD v2 / 960 | 6/6 | 3/3 | 1/6 | 2/3 | 1/6 | 1/6 |
 
-640 pixels is the local dashboard default because it produced no confirmed alarms on the six ordinary recordings. It matched 5 of 6 fire boxes in the original stage images against reviewed labels at IoU ≥ 0.30, and 0 of 15 smoke boxes. Median single-image elapsed prediction time on the host was 9.37 ms. In the real Pexels wildfire clip the 640 model confirmed smoke at 0.30; at 0.22 it confirmed smoke and fire. This aerial example does not validate industrial use.
+اعتمدنا ٦٤٠ في اللوحة لأنه لم يسجّل تنبيهًا في المقاطع الطبيعية الستة في هذه المقارنة. طابق النموذج ٥ من ٦ مربعات حريق و٠ من ١٥ مربع دخان في الصور الأصلية عند تداخل ٠٫٣٠ على الأقل. كان وسيط زمن التنبؤ للصورة ٩٫٣٧ مللي ثانية على جهاز الاختبار. وفي فيديو جوي حقيقي لحريق غابات، أكّد الدخان عند حد ٠٫٣٠، وأكّد الدخان والحريق عند حد ٠٫٢٢.
 
-The clips used in this historical comparison were generated through reference-image editing. They are separate evaluation assets and are absent from the operations console. The tested scenes were drawn from the Riyadh, Dammam, and Jeddah synthetic sites. These small synthetic and public samples are insufficient to establish field reliability, especially for faint smoke.
+استخدمت هذه المقارنة نسخًا اصطناعية منفصلة عن المقاطع المرفقة باللوحة. تظل النتائج محدودة بهذه العينات. [نتائج تحسين الدخان اللاحق](SMOKE_VALIDATION.md)

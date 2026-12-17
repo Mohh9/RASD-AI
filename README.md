@@ -1,45 +1,63 @@
-# RASD Camera Operations
+# رصد | كشف الدخان والحريق بالكاميرات
 
-An Arabic, right-to-left desktop browser console for local fire and smoke monitoring. Sources, thresholds, incident history, and evidence are stored locally. The camera inventory accepts operator-supplied video and camera feeds. The optional **مختبر الاختبار** view offers synthetic images and recordings separately from the inventory.
+رصد نموذج أولي يراقب كاميرات المصانع للتنبيه المبكر عند ظهور دخان أو لهب. يعالج الفيديو على جهازك، ويعرض الإطار مع مربع حول المنطقة المرصودة ونسبة ثقة النموذج. لوحة التحكم عربية، ويمكن تجربة النظام بالمقاطع المرفقة أو بفيديو من جهازك أو ببث كاميرا.
 
-## Start on Windows
+## كيف يعمل النموذج؟
 
-Run `Start-RASD.cmd` or use PowerShell from the project directory:
+النموذج الرئيسي هو **RASD v2**، وهو نسخة من **YOLO11n** درّبناها لاكتشاف فئتين: **الدخان** و**الحريق**. بدأنا بأوزان YOLO الجاهزة لتعلّم الملامح العامة للصورة، ثم خصّصنا النموذج على **١٬٦٠٠ صورة موسومة** من مجموعة D-Fire. اخترنا النسخة الخفيفة لتناسب تحليل الفيديو محليًا.
+
+1. يقرأ رصد الفيديو إطارًا بإطار باستخدام OpenCV. يعيد النموذج مكان الدخان أو اللهب في الإطار ودرجة ثقته.
+2. يفحص رصد حالات الدخان منخفضة الثقة بحثًا عن تغيّر داخل المنطقة المرصودة. يساعد ذلك على رفض بعض الالتباسات مع الجدران والخلفيات الثابتة. يمكن أن يساعد نموذج إضافي للدخان إذا توفرت أوزانه وشُغّل النظام على بطاقة NVIDIA تدعم CUDA.
+3. ينشئ رصد تنبيهًا عندما يستمر الكشف في منطقة متقاربة لعدة إطارات متتالية. الافتراضي ثلاثة إطارات، ويمكن تعديله من «إعدادات الكشف». يحفظ النظام وقت الحدث ولقطته محليًا.
+
+نسبة الثقة المعروضة هي درجة النموذج للكشف. التحليل يعمل دون إنترنت بعد تثبيت المكتبات وتجهيز أوزان النموذج.
+
+## كيف بنينا رصد؟
+
+1. **جهّزنا مشاهد الاختبار.** أنشأنا ٢٤ صورة اصطناعية من ست زوايا كاميرا في ثلاثة مصانع خيالية في الرياض والدمام وجدة. تشمل المشاهد الوضع الطبيعي والدخان المبكر والحريق وما بعد الإطفاء.
+2. **راجعنا الوسوم.** رسمنا مربعات حول الدخان واللهب الظاهرين، واحتفظنا بصور سليمة بلا مربعات. شمل الاختبار أمثلة قد تربك النموذج، مثل البخار والغبار واللحام والعوادم. جمعنا صور كل مشهد في قسم واحد حتى لا يظهر المشهد نفسه في التدريب والاختبار.
+3. **قارنّا النماذج وحسّنا كشف الدخان.** بدأنا بنموذج جاهز بصيغة ONNX، وجرّبنا تدريب نسخة أولية، ثم درّبنا RASD v2 على D-Fire. استخدمنا مشاهد المصانع لتقييم RASD v2 خارج بيانات تدريبه. أضفنا بعدها فحص تغيّر الدخان عبر الإطارات واختبرنا أثره بإعادة تشغيل المقاطع.
+4. **بنينا لوحة المراقبة.** ربطنا التحليل المحلي بتطبيق FastAPI يدعم رفع فيديو وبث RTSP وكاميرا الجهاز. أضفنا التنبيهات وإعدادات الحساسية، ومختبرًا لاختيار المقاطع الاصطناعية وتشغيلها بالتتابع.
+
+## ماذا رأينا في الاختبار؟
+
+بعد تحسين فحص الدخان، ارتفع عدد المقاطع الاصطناعية التي رصد فيها النظام الدخان المبكر في مكانه الصحيح من **٠ من ٦** إلى **٢ من ٦**. ووصل رصد الدخان الواضح إلى **٣ من ٣**. في الاختبار نفسه استمر كشف الحريق في **٨ من ٩** مقاطع حريق.
+
+هذه نتائج عينة اختبار صغيرة. لا يزال الدخان الخفيف صعب الرصد، ويحتاج النظام إلى اختبار أوسع على كاميرات مصانع فعلية. رصد نموذج أولي تجريبي، وتبقى أنظمة إنذار الحريق المعتمدة أساس الاستجابة في المنشأة. [تفاصيل اختبار الدخان](docs/SMOKE_VALIDATION.md)
+
+## التشغيل على Windows
+
+ثبّت Python 3.11، ثم افتح PowerShell في مجلد المشروع. للتجربة على المعالج، شغّل:
 
 ```powershell
-.\scripts\Start-RASD.ps1
-```
-
-Open [RASD Camera Operations](http://127.0.0.1:8765/). The installed prototype automatically uses `models/rasd_v2.pt` when present. With the source checkout and no local checkpoint, set up the isolated environment and download the verified baseline:
-
-```powershell
-.\scripts\Setup-RASD.ps1 -Backend cuda
+.\scripts\Setup-RASD.ps1 -Backend cpu
 .\.venv\Scripts\python.exe -m scripts.fetch_baseline
-.\scripts\Start-RASD.ps1
+.\scripts\Start-RASD.ps1 -Device cpu
 ```
 
-Use `-Backend cpu` and `-Device cpu` on Windows computers without CUDA. Startup can use an explicit trusted local model with `-Model models/rasd_v2.pt`. The service binds to loopback and is designed for one local workstation.
+إذا كانت لديك بطاقة NVIDIA تدعم CUDA، يمكنك استخدام `-Backend cuda` عند التثبيت و`-Device cuda` عند التشغيل. افتح [لوحة رصد المحلية](http://127.0.0.1:8765/).
 
-## Operate
+الأوامر تنزّل أوزان النموذج الجاهز **YOLOv8n بصيغة ONNX**، وهو بديل للتجربة من نسخة GitHub. يستخدم التطبيق **RASD v2** تلقائيًا إذا وجد ملف `models/rasd_v2.pt` محليًا. أوزان RASD المخصصة وبيانات الكاميرات وسجلاتها تبقى خارج المستودع العام. [طريقة تدريب RASD v2](docs/RASD_V2.md)
 
-- **إضافة كاميرا** registers a camera name, site, and source. Webcam indices use 0–20. For an IP camera, enter the base RTSP or RTSPS address. Enter the camera username and password in the start dialog if required. Credentials stay in memory for the running session and are omitted from camera settings, APIs, and incident records.
-- **رفع فيديو** analyzes a video at playback pace. Supported extensions include MP4, MOV, MKV, AVI, and M4V. The limit is 250 MiB, and decoding depends on the installed OpenCV codecs. The upload is temporary and is removed after the monitoring worker finishes. Incident evidence remains available.
-- Start and stop individual cameras. The workstation allows up to four active source sessions, including a maximum of one video upload session. It analyzes all active sources and shows one selected feed. RTSP connections retry after interruption.
-- Use **إعدادات الكشف** to configure independent smoke and fire thresholds, consecutive frames for confirmation, and quiet time before the same class can alarm again. Changes apply when starting the next session. Fine-detail mode uses the model's higher resolution or overlapping crops.
-- The monitor shows detections for the selected session and displays a banner for current, confirmed detections. Use **تفعيل الصوت** to enable distinct tones for new fire and smoke incidents while the dashboard is open. The service stores incident evidence locally and continues monitoring active cameras when the dashboard closes.
-- **مختبر الاختبار** has six synthetic cameras across Riyadh, Dammam and Jeddah. Open a still or send its clip to the local video inference service. Use **استبعاد** to hide a scene and **عرض المشاهد المستبعدة** to restore it. Both Jeddah early-smoke scenes are excluded by default. These choices are saved in the browser.
-- In **المراقبة**, use **اختيار تجارب** to select several clips and **تشغيل حلقي** to analyze them in the displayed order. Each clip starts a separate local inference session. The playlist repeats while the dashboard stays open, until **إيقاف الحلقة** is pressed. It uses the video upload slot, so finish or stop any individual video first.
+## استخدام اللوحة
 
-The camera inventory, saved policy, incident rows, and snapshots persist in `outputs/operations/operations.sqlite3`. Set `RASD_DATA_DIR` before startup to use a different local data folder. Active streams and credentials must be started again after a service restart. The local data directory may contain sensitive imagery and network configuration. Keep the application bound to local access.
+- **المراقبة** تعرض الفيديو ومربعات الكشف والثقة وزمن المعالجة. اختر «رفع فيديو» أو اختر كاميرا أضفتها. يمكنك تفعيل صوت التنبيه من الشريط العلوي.
+- **الكاميرات** تتيح إضافة كاميرا شبكة عبر RTSP أو اختيار كاميرا الجهاز. تبقى بيانات الدخول في ذاكرة الجلسة، ويحفظ رصد لقطات التنبيهات على جهازك.
+- **إعدادات الكشف** تتيح تغيير حساسية الدخان والحريق وعدد الإطارات اللازمة للتأكيد. تُطبّق التغييرات عند بدء جلسة جديدة.
+- **مختبر الاختبار** يضم صورًا ومقاطع اصطناعية للمصانع. استخدم «استبعاد» لإخفاء مشهد أو «عرض المشاهد المستبعدة» لاستعادته. لتشغيل عدة مقاطع، افتح «المراقبة»، اضغط «اختيار تجارب»، ثم «تشغيل حلقي». تتكرر القائمة ما دامت اللوحة مفتوحة أو حتى تضغط «إيقاف الحلقة».
 
-RASD is an experimental camera monitoring system. Keep certified fire detection and site response procedures in place. The available model has limited recall for faint early smoke. See [RASD v2 validation](docs/RASD_V2.md).
+## تفاصيل المشروع
 
-## Engineering
+- [البيانات وكيف راجعنا الوسوم](docs/DATASET.md)
+- [التدريب الأولي وطريقة تشغيل التدريب](docs/TRAINING.md)
+- [تدريب RASD v2 ونتائجه](docs/RASD_V2.md)
+- [تحسين كشف الدخان ونتائج المقارنة](docs/SMOKE_VALIDATION.md)
+- [التحقق الأولي على الجهاز المحلي](docs/VALIDATION.md)
+- [مصادر النماذج والمواد والتراخيص](docs/SOURCES.md)
 
-```text
-python -m inference.cli path/to/video.mp4 --output outputs/annotated.mp4 --footage real
-python -m pytest -q
+لتشغيل اختبارات الكود بعد إعداد البيئة:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
 node --test tests/test_views.mjs
 ```
-
-See [dataset operation](docs/DATASET.md), [training and Colab](docs/TRAINING.md), [earlier validation](docs/VALIDATION.md), and [source attribution](docs/SOURCES.md). Arabic typography uses IBM Plex Sans Arabic under the bundled SIL Open Font License.

@@ -1,28 +1,41 @@
-# Smoke detection correction
+# تحسين كشف الدخان
 
-The Riyadh loading-yard early-fire clip reproduced a smoke alert on a stationary wall with the operator's 15% smoke threshold. The previous pipeline accepted low-confidence boxes when they stayed in the same place for three frames. Steady false positives also meet that condition.
+## ما المشكلة؟
 
-The revised video pipeline checks whether low-confidence smoke regions contain localized scene change. The filter keeps a separate adaptive background for every video session and compensates for frame-wide exposure shifts. A cut or long gap resets the background. High-confidence detections can still pass without motion evidence so smoke already present at startup remains detectable. Boxes and confidence values always come from YOLO.
+ظهر تنبيه دخان على جدار ثابت في تجربة الحريق المبكر بساحة التحميل في الرياض عند ضبط حساسية الدخان على ١٥٪. كان النظام يقبل الكشف إذا استمر في المكان نفسه لثلاثة إطارات. ويستطيع الكشف الخاطئ الثابت أن يستمر بالطريقة نفسها.
 
-The RTX pipeline evaluates smoke at higher resolution and can consult a second checkpoint when the primary model has no corroborated smoke. This checkpoint was fine-tuned for eight epochs on the original 1,600 D-Fire training images plus 300 smoke-centered crops and 43 hard-negative crops. Holdout sets and all RASD factory clips were kept outside training. The standalone checkpoint achieved nearly the same held-out D-Fire smoke mAP50–95 as v2 (0.260 vs. 0.259) and is used only as an auxiliary detector. The main model's fire inference and alarm logic are preserved. Unconfigured systems or CPU systems still apply the temporal filter but may lack the auxiliary checkpoint or GPU detail pass.
+## ماذا غيّرنا؟
 
-## Replayed at the operator's actual settings
+أصبح النظام يفحص وجود تغيّر داخل مربعات الدخان منخفضة الثقة. يحتفظ بخلفية مرجعية خاصة بكل جلسة، ويكيّفها مع تغيّر الإضاءة. إذا تغيّر المشهد فجأة أو انقطع الفيديو، يبدأ بخلفية جديدة. يظل الكشف عالي الثقة مؤهلًا للقبول حتى إذا كان الدخان موجودًا عند بدء الفيديو. تؤخذ المربعات ودرجات الثقة من YOLO.
 
-15% smoke confidence, 30% fire confidence, three confirming frames, 12-second rearm, detail off. The six factory views and three optional developed-fire and visible-smoke scenarios yield a 30-clip synthetic comparison. A match means the smoke alert box covered the annotated plume with IoU of at least 0.30. Visible-smoke videos and the real wildfire clip are positive classes without an audited per-clip box metric. Post-extinguishing scenes may contain residual wisps.
+على جهاز RTX نفحص الدخان بدقة أعلى، ويمكن استخدام نموذج مساعد إذا كان ملف `models/rasd_smoke_focus.pt` متاحًا ولم يجد النموذج الرئيسي دخانًا تدعمه الإطارات. درّبنا النموذج المساعد ثماني دورات باستخدام صور D-Fire الأصلية البالغ عددها ١٬٦٠٠، إضافة إلى ٣٠٠ قصاصة تركّز على الدخان و٤٣ قصاصة من أمثلة يصعب تمييزها عن الدخان. أبقينا بيانات التحقق والاختبار ومقاطع المصانع خارج التدريب.
 
-| Check | Prior | Revised |
+كانت نتيجة النموذج المساعد وحده على الدخان في مجموعة D-Fire المحجوزة قريبة من نتيجة v2: ‏٠٫٢٦٠ مقابل ٠٫٢٥٩ لمقياس mAP50–95. لذلك يُستخدم للمساعدة عند الحاجة. يعمل فحص تغيّر الدخان أيضًا على المعالج، وقد تختلف نتيجة المقارنة إذا لم يتوفر فحص GPU أو النموذج المساعد.
+
+## ماذا حدث عند إعادة التشغيل؟
+
+أعدنا اختبار ٣٠ مقطعًا اصطناعيًا. الإعدادات كانت ١٥٪ للدخان و٣٠٪ للحريق، وثلاثة إطارات للتأكيد، و١٢ ثانية قبل إعادة تفعيل التنبيه، مع إيقاف خيار فحص التفاصيل في اللوحة. تطابق موقع الدخان يعني أن تداخل مربع التنبيه مع منطقة الدخان الموسومة بلغ ٠٫٣٠ على الأقل.
+
+| ما قسناه | قبل التعديل | بعد التعديل |
 | --- | ---: | ---: |
-| Riyadh loading-yard early-fire clip, confirmed smoke alert on wall | 1 | 0 |
-| Same clip, correct fire alert | 1 | 1 |
-| Early-smoke clips with correctly localized alert | 0/6 | 2/6 |
-| Visible-smoke clips with a smoke alert | 2/3 | 3/3 |
-| Early-fire clips with correctly localized smoke alert | 0/6 | 3/6 |
-| Normal clips with smoke alerts | 1/6 | 0/6 |
-| Post-extinguishing clips with smoke alerts | 2/6 | 0/6 |
-| Six external negative stills replayed as short videos, with smoke alerts | 1/6 | 0/6 |
-| Real aerial wildfire, smoke alert | Yes | Yes |
-| Fire alerts across nine early/developed fire clips | 8/9 | 8/9 |
+| تنبيه دخان على الجدار في مقطع الرياض | 1 | 0 |
+| تنبيه الحريق الصحيح في المقطع نفسه | 1 | 1 |
+| مقاطع الدخان المبكر التي رُصد فيها الدخان في مكانه الصحيح | 0/6 | 2/6 |
+| مقاطع الدخان الواضح التي ظهر فيها تنبيه دخان | 2/3 | 3/3 |
+| مقاطع الحريق المبكر التي رُصد فيها الدخان في مكانه الصحيح | 0/6 | 3/6 |
+| مقاطع طبيعية صدر فيها تنبيه دخان | 1/6 | 0/6 |
+| مقاطع بعد الإطفاء صدر فيها تنبيه دخان | 2/6 | 0/6 |
+| صور خارجية بلا دخان شُغّلت كمقاطع قصيرة وصدر فيها تنبيه دخان | 1/6 | 0/6 |
+| تنبيه دخان في فيديو جوي حقيقي لحريق غابات | ظهر | ظهر |
+| مقاطع الحريق المبكر والمتطور التي صدر فيها تنبيه حريق | 8/9 | 8/9 |
 
-Median of factory clip median inference times rose from about 10.1 ms to 26.9 ms on the local RTX 3060 Ti. The original Riyadh clip still does not yield a sufficiently reliable smoke box near the cabinet. Moving steam and exhaust still need longer video validation and weak smoke can be missed.
+تقيّم صفوف الدخان الواضح والفيديو الحقيقي وجود التنبيه، دون درجة موثقة لتطابق المربعات فيهما. قد تحتوي مقاطع ما بعد الإطفاء على آثار دخان خفيفة. ارتفع وسيط زمن التحليل عبر المقاطع من نحو ١٠٫١ إلى ٢٦٫٩ مللي ثانية على RTX 3060 Ti. ظل رصد الدخان قرب صندوق المعدات في مقطع الرياض ضعيفًا. يحتاج البخار المتحرك والعوادم إلى اختبار بمقاطع أطول.
 
-The replay commands are `python -m training.check_smoke_video frontend/demo --variant raw --output outputs/smoke_raw015.json` and `python -m training.check_smoke_video frontend/demo --variant review --output outputs/smoke_final015.json`. Model preparation uses `python -m training.prepare_smoke datasets/prepared/dfire_v2 datasets/prepared/dfire_smoke --weights models/rasd_v2.pt` and the existing training command at 512 pixels, batch 16, eight epochs and patience four, starting from `models/rasd_v2.pt` and exporting `models/rasd_smoke_focus.pt`. See [source attribution](SOURCES.md) and [the v2 training notes](RASD_V2.md).
+## إعادة المقارنة
+
+```text
+python -m training.check_smoke_video frontend/demo --variant raw --output outputs/smoke_raw015.json
+python -m training.check_smoke_video frontend/demo --variant review --output outputs/smoke_final015.json
+```
+
+لإعداد بيانات النموذج المساعد، استخدم `python -m training.prepare_smoke datasets/prepared/dfire_v2 datasets/prepared/dfire_smoke --weights models/rasd_v2.pt`. شغّل بعدها أمر التدريب على البيانات الجديدة بدءًا من `models/rasd_v2.pt`، بحجم إدخال ٥١٢ ودفعة ١٦، ولمدة ثماني دورات مع إيقاف مبكر بعد أربع دورات دون تحسن، واحفظ النتيجة باسم `models/rasd_smoke_focus.pt`. [طريقة التدريب الأساسية](RASD_V2.md)
