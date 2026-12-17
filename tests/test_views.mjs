@@ -1,36 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FALSE_ALARM_NOTE, renderIncidentDetails } from "../frontend/alarms.mjs";
 import { cameraTile } from "../frontend/cameras.mjs";
-
-const event = {
-  source: "Upload <example>.mp4", kind: "video", label: "smoke", state: "open",
-  occurred_at: "2026-12-17T10:00:00Z", clip_seconds: 2.8, confidence: 0.31,
-  snapshot: "/api/incidents/example/snapshot", camera_id: null, site: "",
-  acknowledged_at: null, resolved_at: null, note: "",
-};
-
-test("details show real evidence and omit unsupported risk or camera values", () => {
-  const html = renderIncidentDetails(event);
-  assert.match(html, /اشتباه بوجود دخان/);
-  assert.match(html, /يحتاج تحقق/);
-  assert.match(html, /\/api\/incidents\/example\/snapshot/);
-  assert.match(html, /Upload &lt;example&gt;/);
-  assert.match(html, /data-action="acknowledge"/);
-  assert.match(html, /data-action="false-alarm"/);
-  assert.doesNotMatch(html, /CAM-|مستوى الخطورة|تم استلام الإنذار/);
-});
-
-test("resolved false alarm retains the operator note and recorded timestamps", () => {
-  const html = renderIncidentDetails({
-    ...event, state: "resolved", acknowledged_at: "2026-12-17T10:01:00Z",
-    resolved_at: "2026-12-17T10:02:00Z", note: FALSE_ALARM_NOTE + "\nOperator <reviewed>",
-  });
-  assert.match(html, /أُغلق كإنذار غير صحيح/);
-  assert.match(html, /تم استلام الإنذار/);
-  assert.match(html, /Operator &lt;reviewed&gt;/);
-  assert.doesNotMatch(html, /data-action=/);
-});
+import { ExperimentLoop, ExperimentSelection } from "../frontend/experiments.mjs";
 
 test("camera tiles only use actual frames and flag the detected class", () => {
   const item = {id: "1234567890", name: "Loading dock", kind: "rtsp", site: "Warehouse"};
@@ -40,4 +11,72 @@ test("camera tiles only use actual frames and flag the detected class", () => {
   assert.match(cameraTile(item, session, active), /camera-tile fire/);
   assert.match(cameraTile(item, session, active), /\/api\/sessions\/actual-session\/frame/);
   assert.match(cameraTile(item, session, active), /CAM-12345678/);
+});
+
+test("exclusions are reversible and removed from the saved playlist", () => {
+  let value = null;
+  const storage = {getItem: () => value, setItem: (_, saved) => { value = saved; }};
+  const selection = new ExperimentSelection(storage);
+  assert.deepEqual([...selection.excluded], ["jeddah-yard-smoke", "jeddah-floor-smoke"]);
+  selection.setPlaylist(["b", "jeddah-yard-smoke", "a", "b"]);
+  assert.deepEqual(selection.ids, ["b", "a"]);
+  selection.setExcluded("b", true);
+  selection.setExcluded("jeddah-yard-smoke", false);
+  const reopened = new ExperimentSelection(storage);
+  assert.deepEqual(reopened.ids, ["a"]);
+  assert.deepEqual([...reopened.excluded], ["jeddah-floor-smoke", "b"]);
+});
+
+test("the loop waits for the current real session, wraps in order and stops its own video", async () => {
+  const launched = [];
+  const canceled = [];
+  const loop = new ExperimentLoop({
+    launch: async item => ({id: item + launched.push(item)}),
+    cancel: async id => canceled.push(id),
+    changed() {},
+  });
+  loop.start(["a", "b"]);
+  await Promise.resolve();
+  loop.observe({id:"a1", status:"running"});
+  assert.deepEqual(launched, ["a"]);
+  loop.observe({id:"a1", status:"completed"});
+  await Promise.resolve();
+  loop.observe({id:"b2", status:"completed"});
+  await Promise.resolve();
+  assert.deepEqual(launched, ["a", "b", "a"]);
+  await loop.stop();
+  loop.observe({id:"a3", status:"completed"});
+  assert.deepEqual(canceled, ["a3"]);
+  assert.deepEqual(launched, ["a", "b", "a"]);
+});
+
+test("a stop requested during upload cancels the returned session without starting another", async () => {
+  const pending = Promise.withResolvers();
+  const canceled = [];
+  const loop = new ExperimentLoop({
+    launch: () => pending.promise,
+    cancel: async id => canceled.push(id),
+    changed() {},
+  });
+  loop.start(["a", "b"]);
+  await loop.stop();
+  pending.resolve({id:"late-session"});
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(canceled, ["late-session"]);
+  assert.equal(loop.run, null);
+});
+
+test("the loop stops when all selected clips fail", async () => {
+  const launched = [];
+  const loop = new ExperimentLoop({
+    launch: async item => { launched.push(item); throw new Error("failed"); },
+    changed() {},
+  });
+  loop.start(["a", "b"]);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(launched, ["a", "b"]);
+  assert.equal(loop.run, null);
+  assert.match(loop.message, /failed/);
 });
